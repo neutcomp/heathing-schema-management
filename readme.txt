@@ -1,6 +1,6 @@
-=== Salus iT500 Heating Schema ===
-Contributors: salus-i500-heating-schema
-Tags: salus, it500, heating, thermostat
+=== Heating schema management ===
+Contributors: heating-schema-management
+Tags: heating, thermostat, weekly schedule
 Requires at least: 6.0
 Requires PHP: 7.4
 Tested up to: 7.1
@@ -12,7 +12,7 @@ Manage Salus iT500 weekly heating programmes, configure account credentials, and
 
 == Description ==
 
-Salus iT500 Heating Schema adds a Heating schema > Schema admin screen and settings under Settings > Salus iT500. Enter your Salus account username and password, save them, and refresh the weekly programme values from your iT500.
+Heating schema management adds a Heating schema > Schema admin screen and settings under Settings > Salus iT500. Enter your Salus account username and password, save them, and refresh the weekly programme values from your iT500.
 
 Users with the WordPress Editor role (Redacteur) can update heating schedules. Configuring account credentials and testing the connection remain administrator-only.
 
@@ -30,7 +30,7 @@ The schema is a standalone admin page. Saving a zone sends schedule changes to t
 
 == Installation ==
 
-1. Upload the `salus-i500-heating-schema` folder to the `/wp-content/plugins/` directory, or install the plugin through WordPress.
+1. Upload the `heating-schema-management` folder to the `/wp-content/plugins/` directory, or install the plugin through WordPress.
 2. Activate the plugin through the **Plugins** menu in WordPress.
 3. Go to **Settings > Salus iT500**.
 4. Enter your account username and password, then select **Save settings**.

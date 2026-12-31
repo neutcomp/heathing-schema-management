@@ -21,7 +21,7 @@ jobs:
         timeout: 60000
         protocol: ftps
         local-dir: ./
-        server-dir: ./httpdocs/wp-content/plugins/salus-i500-heathing-schema/
+        server-dir: ./httpdocs/wp-content/plugins/heating-schema-management/
         exclude: |
           **/.git
           **/.git/**
@@ -31,7 +31,7 @@ jobs:
           **/node_modules/**
           **/scss
           **/scss/**
-          salus-it500-connection-research.md
+          heating-schema-management-api-research.md
           package.json
           package-lock.json
           .gitignore
