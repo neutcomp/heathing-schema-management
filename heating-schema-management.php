@@ -120,7 +120,7 @@ final class Heating_Schema_Management {
 			wp_enqueue_style( 'heating-schema-sync' );
 			wp_add_inline_style(
 				'heating-schema-sync',
-				'.heating-schema-calendar{display:grid;grid-template-columns:repeat(7,minmax(150px,1fr));gap:8px;overflow-x:auto;align-items:start}.heating-schema-calendar-day{background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:0 8px 8px}.heating-schema-calendar-day h3{margin:0 -8px;padding:8px;background:#f0f0f1;border-bottom:1px solid #c3c4c7;text-align:center}.heating-schema-calendar-day h3 span{font-weight:400;color:#50575e}.heating-schema-calendar-day h4{margin:12px 0 6px}.heating-schema-calendar-warning{color:#b32d2e}@media(max-width:782px){.heating-schema-calendar{grid-template-columns:1fr}}'
+				'.heating-schema-calendar{display:grid;grid-template-columns:repeat(7,minmax(150px,1fr));gap:8px;overflow-x:auto;align-items:start}.heating-schema-calendar-day{background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:0 8px 8px}.heating-schema-calendar-day h3{margin:0 -8px;padding:8px;background:#f0f0f1;border-bottom:1px solid #c3c4c7;text-align:center}.heating-schema-calendar-day h3 span{font-weight:400;color:#50575e}.heating-schema-calendar-day h4{margin:12px 0 6px}.heating-schema-calendar-warning{color:#b32d2e}.heating-schema-calendar-single{grid-template-columns:minmax(0,20rem)}@media(max-width:782px){.heating-schema-calendar{grid-template-columns:1fr}}'
 			);
 			return;
 		}
@@ -826,7 +826,15 @@ final class Heating_Schema_Management {
 		}
 
 		$tomorrow  = current_datetime()->setTime( 0, 0, 0 )->modify( '+1 day' );
-		$weekday   = (int) $tomorrow->format( 'N' ) - 1;
+		$requested = isset( $_GET['sync_date'] ) ? wp_unslash( $_GET['sync_date'] ) : '';
+		$selected  = is_string( $requested ) ? DateTimeImmutable::createFromFormat( '!Y-m-d', $requested, $tomorrow->getTimezone() ) : false;
+		// Reject dates that PHP would silently roll over, such as 31 February.
+		if ( false !== $selected && $selected->format( 'Y-m-d' ) !== $requested ) {
+			$selected = false;
+		}
+		$first     = false === $selected ? $tomorrow : $selected;
+		$day_count = false === $selected ? 7 : 1;
+		$weekday   = (int) $first->format( 'N' ) - 1;
 		$days      = self::default_slot_days();
 		$account   = self::zone_names_account_key();
 		$all_slots = get_option( self::SLOTS_OPTION, array() );
@@ -837,8 +845,8 @@ final class Heating_Schema_Management {
 		$error    = null;
 		$week     = array();
 		$bookings = array();
-		for ( $offset = 0; $offset < 7; $offset++ ) {
-			$week[ $offset ]     = $tomorrow->modify( "+{$offset} days" );
+		for ( $offset = 0; $offset < $day_count; $offset++ ) {
+			$week[ $offset ]     = $first->modify( "+{$offset} days" );
 			$bookings[ $offset ] = self::get_booking_openings( $week[ $offset ] );
 			if ( is_wp_error( $bookings[ $offset ] ) ) {
 				$error = $bookings[ $offset ]->get_error_message();
@@ -857,7 +865,11 @@ final class Heating_Schema_Management {
 		?>
 <div class="wrap">
     <h1><?php esc_html_e( 'Sync', 'heating-schema-management' ); ?></h1>
-    <p><?php echo esc_html( sprintf( /* translators: 1: first date, 2: last date. */ __( 'Preview for %1$s to %2$s, starting tomorrow. Nothing is sent to the thermostat.', 'heating-schema-management' ), $tomorrow->format( 'd-m-Y' ), $tomorrow->modify( '+6 days' )->format( 'd-m-Y' ) ) ); ?></p>
+    <?php if ( false === $selected ) : ?>
+        <p><?php echo esc_html( sprintf( /* translators: 1: first date, 2: last date. */ __( 'Preview for %1$s to %2$s, starting tomorrow. Nothing is sent to the thermostat.', 'heating-schema-management' ), $first->format( 'd-m-Y' ), $first->modify( '+6 days' )->format( 'd-m-Y' ) ) ); ?></p>
+    <?php else : ?>
+        <p><?php echo esc_html( sprintf( /* translators: 1: weekday name, 2: date. */ __( 'Preview for %1$s %2$s. Nothing is sent to the thermostat.', 'heating-schema-management' ), $days[ $weekday ], $first->format( 'd-m-Y' ) ) ); ?></p>
+    <?php endif; ?>
     <p><?php echo esc_html( sprintf( /* translators: 1: minutes before opening, 2: minutes before closing. */ __( 'The club is open during default time slots and booked booking slots. Heating switches to the open temperature %1$d minutes before opening and to the closed temperature %2$d minutes before closing.', 'heating-schema-management' ), $before_start, $before_end ) ); ?></p>
     <?php if ( ! self::is_booking_integration_enabled() ) : ?>
         <div class="notice notice-warning inline"><p><?php esc_html_e( 'The booking integration is not active, so bookings are not included.', 'heating-schema-management' ); ?></p></div>
@@ -909,12 +921,23 @@ final class Heating_Schema_Management {
             <?php endforeach; ?>
 
             <h2><?php esc_html_e( 'New values', 'heating-schema-management' ); ?></h2>
+            <form action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" method="get">
+                <input type="hidden" name="page" value="<?php echo esc_attr( self::SYNC_PAGE_SLUG ); ?>">
+                <p>
+                    <label for="heating-sync-date"><?php esc_html_e( 'Date', 'heating-schema-management' ); ?></label>
+                    <input type="date" id="heating-sync-date" name="sync_date" required value="<?php echo esc_attr( false === $selected ? '' : $first->format( 'Y-m-d' ) ); ?>">
+                    <button type="submit" class="button"><?php esc_html_e( 'Show date', 'heating-schema-management' ); ?></button>
+                    <?php if ( false !== $selected ) : ?>
+                        <a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=' . self::SYNC_PAGE_SLUG ) ); ?>"><?php esc_html_e( 'Show week', 'heating-schema-management' ); ?></a>
+                    <?php endif; ?>
+                </p>
+            </form>
             <?php foreach ( $zones as $zone ) : ?>
                 <?php if ( 2 !== count( $zone['temperatures'] ) ) : ?>
                     <div class="notice notice-warning inline"><p><?php echo esc_html( $zone['name'] . ': ' . __( 'Set the default open and closed temperatures for this zone under Settings → Heating schema → Heating defaults.', 'heating-schema-management' ) ); ?></p></div>
                 <?php endif; ?>
             <?php endforeach; ?>
-            <div class="heating-schema-calendar">
+            <div class="heating-schema-calendar<?php echo 1 === $day_count ? ' heating-schema-calendar-single' : ''; ?>">
                 <?php foreach ( $week as $offset => $date ) : ?>
                     <?php $day_index = (int) $date->format( 'N' ) - 1; ?>
                     <section class="heating-schema-calendar-day">

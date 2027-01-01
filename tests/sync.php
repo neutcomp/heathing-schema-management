@@ -51,6 +51,10 @@ function __( $message, $domain = null ) { return $message; }
 function esc_html( $value ) { return htmlspecialchars( (string) $value, ENT_QUOTES, 'UTF-8' ); }
 function esc_html__( $message, $domain = null ) { return esc_html( $message ); }
 function esc_html_e( $message, $domain = null ) { echo esc_html( $message ); }
+function esc_attr( $value ) { return esc_html( $value ); }
+function esc_url( $value ) { return esc_html( $value ); }
+function admin_url( $path ) { return '/wp-admin/' . $path; }
+function wp_unslash( $value ) { return $value; }
 function wp_json_encode( $value ) { return json_encode( $value ); }
 function wp_remote_post( $url, $args ) {
 	if ( false !== strpos( $url, '/sessions' ) ) {
@@ -115,6 +119,18 @@ $html = sync_page();
 expect( false === strpos( $html, '(booking)' ) && false !== strpos( $html, 'bookings are not included' ), 'A disabled integration must ignore bookings and say so.' );
 
 $GLOBALS['options']['heating_schema_credentials']['booking_integration'] = '1';
+
+// Friday 15 January: one day only, with that weekday's default slot.
+$_GET['sync_date'] = '2027-01-15';
+$html = sync_page();
+expect( 1 === substr_count( $html, 'class="heating-schema-calendar-day"' ) && false !== strpos( $html, 'Current values (Friday)' ), 'A selected date must show only that day and compare its weekday.' );
+expect( array( array( array( '00:00', '12.0' ), array( '21:30', '20.0' ) ) ) === tables( $html ), 'A selected date must use that date.' );
+foreach ( array( '2027-02-31', 'tomorrow', array( '2027-01-15' ) ) as $invalid ) {
+	$_GET['sync_date'] = $invalid;
+	expect( 7 === substr_count( sync_page(), 'class="heating-schema-calendar-day"' ), 'An invalid date must fall back to the week.' );
+}
+unset( $_GET['sync_date'] );
+
 $GLOBALS['wpdb']->last_error = 'broken';
 $html = sync_page();
 expect( false !== strpos( $html, 'Could not read the bookings.' ) && array() === tables( $html ), 'A database error must not look like a closed day.' );

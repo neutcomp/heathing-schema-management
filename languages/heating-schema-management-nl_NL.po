@@ -544,6 +544,18 @@ msgstr "Huidige waarden (%s)"
 msgid "Temperatures not set."
 msgstr "Temperaturen niet ingesteld."
 
+msgid "Preview for %1$s %2$s. Nothing is sent to the thermostat."
+msgstr "Voorbeeld voor %1$s %2$s. Er wordt niets naar de thermostaat verzonden."
+
+msgid "Show date"
+msgstr "Datum tonen"
+
+msgid "Date"
+msgstr "Datum"
+
+msgid "Show week"
+msgstr "Week tonen"
+
 msgid "New values"
 msgstr "Nieuwe waarden"
 
