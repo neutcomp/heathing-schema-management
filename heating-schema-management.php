@@ -120,7 +120,7 @@ final class Heating_Schema_Management {
 			wp_enqueue_style( 'heating-schema-sync' );
 			wp_add_inline_style(
 				'heating-schema-sync',
-				'.heating-schema-calendar{display:grid;grid-template-columns:repeat(7,minmax(150px,1fr));gap:8px;overflow-x:auto;align-items:start}.heating-schema-calendar-day{background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:0 8px 8px}.heating-schema-calendar-day h3{margin:0 -8px;padding:8px;background:#f0f0f1;border-bottom:1px solid #c3c4c7;text-align:center}.heating-schema-calendar-day h3 span{font-weight:400;color:#50575e}.heating-schema-calendar-day h4{margin:12px 0 6px}.heating-schema-calendar-warning{color:#b32d2e}.heating-schema-calendar-single{grid-template-columns:minmax(0,20rem)}@media(max-width:782px){.heating-schema-calendar{grid-template-columns:1fr}}'
+				'.heating-schema-calendar{display:grid;grid-template-columns:repeat(7,minmax(150px,1fr));gap:8px;overflow-x:auto;align-items:start}.heating-schema-calendar-day{background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:0 8px 8px}.heating-schema-calendar-day h3{margin:0 -8px;padding:8px;background:#f0f0f1;border-bottom:1px solid #c3c4c7;text-align:center}.heating-schema-calendar-day h3 span{font-weight:400;color:#50575e}.heating-schema-calendar-day h4{margin:12px 0 6px}.heating-schema-calendar-warning{color:#b32d2e}.heating-schema-calendar-single{grid-template-columns:minmax(0,49rem)}.heating-schema-current-zones,.heating-schema-calendar-single .heating-schema-calendar-zones{display:flex;flex-wrap:wrap;gap:0 16px;align-items:flex-start}.heating-schema-current-zones>div,.heating-schema-calendar-single .heating-schema-calendar-zones>div{flex:1 1 15rem;max-width:24rem}@media(max-width:782px){.heating-schema-calendar{grid-template-columns:1fr}}'
 			);
 			return;
 		}
@@ -911,14 +911,18 @@ final class Heating_Schema_Management {
             <p><?php esc_html_e( 'No heating zones are available for this account.', 'heating-schema-management' ); ?></p>
         <?php else : ?>
             <h2><?php echo esc_html( sprintf( /* translators: %s is a weekday name. */ __( 'Current values (%s)', 'heating-schema-management' ), $days[ $weekday ] ) ); ?></h2>
-            <?php foreach ( $zones as $zone ) : ?>
-                <h3><?php echo esc_html( $zone['name'] ); ?></h3>
-                <?php if ( null === $zone['current'] || is_wp_error( $zone['current'] ) ) : ?>
-                    <p><?php esc_html_e( 'The current programme for this day could not be read.', 'heating-schema-management' ); ?></p>
-                <?php else : ?>
-                    <?php self::render_sync_points( $zone['current'] ); ?>
-                <?php endif; ?>
-            <?php endforeach; ?>
+            <div class="heating-schema-current-zones">
+                <?php foreach ( $zones as $zone ) : ?>
+                    <div>
+                        <h3><?php echo esc_html( $zone['name'] ); ?></h3>
+                        <?php if ( null === $zone['current'] || is_wp_error( $zone['current'] ) ) : ?>
+                            <p><?php esc_html_e( 'The current programme for this day could not be read.', 'heating-schema-management' ); ?></p>
+                        <?php else : ?>
+                            <?php self::render_sync_points( $zone['current'] ); ?>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
+            </div>
 
             <h2><?php esc_html_e( 'New values', 'heating-schema-management' ); ?></h2>
             <form action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" method="get">
@@ -942,7 +946,9 @@ final class Heating_Schema_Management {
                     <?php $day_index = (int) $date->format( 'N' ) - 1; ?>
                     <section class="heating-schema-calendar-day">
                         <h3><?php echo esc_html( $days[ $day_index ] ); ?><br><span><?php echo esc_html( $date->format( 'd-m' ) ); ?></span></h3>
+                        <div class="heating-schema-calendar-zones">
                         <?php foreach ( $zones as $zone ) : ?>
+                            <div>
                             <?php $openings = array_merge( self::get_default_slot_openings( $slots, $zone['slot_key'], $day_index ), $bookings[ $offset ] ); ?>
                             <h4><?php echo esc_html( $zone['name'] ); ?></h4>
                             <?php if ( 2 !== count( $zone['temperatures'] ) ) : ?>
@@ -955,7 +961,9 @@ final class Heating_Schema_Management {
                                 <?php endif; ?>
                             <?php endif; ?>
                             <?php self::render_sync_openings( $openings ); ?>
+                            </div>
                         <?php endforeach; ?>
+                        </div>
                     </section>
                 <?php endforeach; ?>
             </div>
