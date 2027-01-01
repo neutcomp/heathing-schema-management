@@ -68,6 +68,42 @@ msgstr "Inloggegevens opslaan"
 msgid "Save settings"
 msgstr "Instellingen opslaan"
 
+msgid "Heating schema settings"
+msgstr "Instellingen verwarmingsschema"
+
+msgid "Account"
+msgstr "Account"
+
+msgid "Heating defaults"
+msgstr "Standaardwaarden verwarming"
+
+msgid "These values are saved for future use and do not change heating schedules."
+msgstr "Deze waarden worden opgeslagen voor toekomstig gebruik en wijzigen de verwarmingsschema's niet."
+
+msgid "Time before start time (minutes)"
+msgstr "Tijd vóór de begintijd (minuten)"
+
+msgid "Time before end time (minutes)"
+msgstr "Tijd vóór de eindtijd (minuten)"
+
+msgid "Default temperatures"
+msgstr "Standaardtemperaturen"
+
+msgid "Use the unit configured on your thermostat. Leave a temperature blank if it is not set."
+msgstr "Gebruik de eenheid die op uw thermostaat is ingesteld. Laat een temperatuur leeg als deze niet is ingesteld."
+
+msgid "No heating zones are available for this account."
+msgstr "Er zijn geen verwarmingszones beschikbaar voor dit account."
+
+msgid "The heating defaults could not be saved. Check the values and try again."
+msgstr "De standaardwaarden voor verwarming konden niet worden opgeslagen. Controleer de waarden en probeer het opnieuw."
+
+msgid "Enter a non-negative whole number of minutes for both times."
+msgstr "Voer voor beide tijden een geheel aantal minuten van nul of hoger in."
+
+msgid "Enter temperatures from 0 to 50 in increments of 0.1, or leave them blank."
+msgstr "Voer temperaturen van 0 tot 50 in stappen van 0,1 in, of laat ze leeg."
+
 msgid "Booking integration"
 msgstr "Boekingsintegratie"
 
@@ -86,6 +122,11 @@ msgid "A booking is set, but the heating is not set higher than 14°C."
 msgstr ""
 "Er is een afspraak geboekt, maar de verwarming staat niet hoger dan "
 "14°C."
+
+msgid "Simple Booking System is not active, so this setting has no effect until it is activated."
+msgstr ""
+"Simple Booking System is niet actief, dus deze instelling heeft pas effect "
+"nadat het is geactiveerd."
 
 msgid "Connection test"
 msgstr "Verbindingstest"

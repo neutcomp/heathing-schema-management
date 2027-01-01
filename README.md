@@ -15,9 +15,15 @@ Users with the WordPress **Editor** role (**Redacteur**) can update heating sche
 
 When another user has the schema page open, a notice appears recommending that you coordinate before saving. Presence updates run every 30 seconds and expire after 75 seconds without a response; this is a heads-up, not an edit lock.
 
+## Heating defaults
+
+The **Heating defaults** tab under **Settings → Heating schema management** saves the time before the start and end in minutes, and an optional default temperature for each available zone. Times default to zero; temperatures may be left blank and use the thermostat's configured unit. Zone temperatures are stored separately per account and device. The tab loads the current zones from the heating system when the schema cache has expired.
+
+These settings are stored for future use and do not yet affect schedules or heating.
+
 ## Simple Booking System integration
 
-When [Simple Booking System](../simple-booking-system/) is active, enable its integration under **Settings → Heating schema management**. On the schema page, a heating period is highlighted red when a booked appointment today or in the future falls during that period and the heating target is 14°C or lower. Hover over the highlighted period for an explanation. Open slots and past bookings are ignored.
+When [Simple Booking System](../simple-booking-system/) is installed, use the **Booking integration** checkbox on **Settings → Heating schema management** (`page=heating-schema-settings`) to enable or disable the integration. On the schema page, a heating period is highlighted red when a booked appointment today or in the future falls during that period and the heating target is 14°C or lower. Hover over the highlighted period for an explanation. Open slots and past bookings are ignored.
 
 The connection uses the unofficial authentication flow implemented by [`pyit500`](https://github.com/RichyA/pyit500): HTTPS to the Arrayent heating system service and an MD5 password digest in the JSON login request. The digest is compatibility behavior required by that protocol, not a recommended password-storage mechanism. TLS certificate verification remains enabled.
 

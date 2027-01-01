@@ -27,6 +27,7 @@ final class Heating_Schema_Management {
 	const UPDATE_ACTION      = 'heating_schema_update_zone_schedule';
 	const RENAME_ZONE_ACTION = 'heating_schema_rename_zone';
 	const ZONE_NAMES_OPTION  = 'heating_schema_zone_names';
+	const DEFAULTS_OPTION    = 'heating_schema_defaults';
 	const API_HOST           = 'https://sal-emea-p01-api.arrayent.com';
 
 	public static function init() {
@@ -232,6 +233,11 @@ final class Heating_Schema_Management {
 			self::OPTION_NAME,
 			array( 'sanitize_callback' => array( __CLASS__, 'sanitize_credentials' ) )
 		);
+		register_setting(
+			'heating_schema_defaults',
+			self::DEFAULTS_OPTION,
+			array( 'sanitize_callback' => array( __CLASS__, 'sanitize_defaults' ) )
+		);
 
 		add_settings_section(
 			'heating_schema_account',
@@ -256,15 +262,71 @@ final class Heating_Schema_Management {
 			'heating_schema_account'
 		);
 
-		if ( self::is_booking_plugin_active() ) {
-			add_settings_field(
-				'heating_schema_booking_integration',
-				__( 'Booking integration', 'heating-schema-management' ),
-				array( __CLASS__, 'render_booking_integration_field' ),
-				self::SETTINGS_PAGE_SLUG,
-				'heating_schema_account'
-			);
+		add_settings_field(
+			'heating_schema_booking_integration',
+			__( 'Booking integration', 'heating-schema-management' ),
+			array( __CLASS__, 'render_booking_integration_field' ),
+			self::SETTINGS_PAGE_SLUG,
+			'heating_schema_account'
+		);
+	}
+
+	public static function sanitize_defaults( $input ) {
+		$old = get_option( self::DEFAULTS_OPTION, array() );
+		if ( ! is_array( $old ) ) {
+			$old = array();
 		}
+		if ( ! is_array( $input ) ) {
+			add_settings_error( self::DEFAULTS_OPTION, 'invalid_defaults', __( 'The heating defaults could not be saved. Check the values and try again.', 'heating-schema-management' ) );
+			return $old;
+		}
+
+		$defaults = $old;
+		foreach ( array( 'before_start', 'before_end' ) as $key ) {
+			$value = isset( $input[ $key ] ) && is_scalar( $input[ $key ] ) ? (string) $input[ $key ] : '';
+			$normalized = ltrim( $value, '0' );
+			if ( ! preg_match( '/^\d+$/D', $value ) || strlen( $normalized ) > strlen( (string) PHP_INT_MAX ) || ( strlen( $normalized ) === strlen( (string) PHP_INT_MAX ) && strcmp( $normalized, (string) PHP_INT_MAX ) > 0 ) ) {
+				add_settings_error( self::DEFAULTS_OPTION, 'invalid_time', __( 'Enter a non-negative whole number of minutes for both times.', 'heating-schema-management' ) );
+				return $old;
+			}
+			$defaults[ $key ] = (int) $value;
+		}
+
+		if ( isset( $input['temperatures'] ) ) {
+			$account_key = self::zone_names_account_key();
+			if ( ! is_array( $input['temperatures'] ) || ! isset( $input['temperatures'][ $account_key ] ) || ! is_array( $input['temperatures'][ $account_key ] ) ) {
+				add_settings_error( self::DEFAULTS_OPTION, 'invalid_temperature', __( 'Enter temperatures from 0 to 50 in increments of 0.1, or leave them blank.', 'heating-schema-management' ) );
+				return $old;
+			}
+			if ( ! isset( $defaults['temperatures'] ) || ! is_array( $defaults['temperatures'] ) ) {
+				$defaults['temperatures'] = array();
+			}
+			if ( ! isset( $defaults['temperatures'][ $account_key ] ) || ! is_array( $defaults['temperatures'][ $account_key ] ) ) {
+				$defaults['temperatures'][ $account_key ] = array();
+			}
+			foreach ( $input['temperatures'][ $account_key ] as $device_key => $zones ) {
+				if ( ! is_string( $device_key ) || ! preg_match( '/^[a-f0-9]{64}$/D', $device_key ) || ! is_array( $zones ) ) {
+					add_settings_error( self::DEFAULTS_OPTION, 'invalid_temperature', __( 'Enter temperatures from 0 to 50 in increments of 0.1, or leave them blank.', 'heating-schema-management' ) );
+					return $old;
+				}
+				if ( ! isset( $defaults['temperatures'][ $account_key ][ $device_key ] ) || ! is_array( $defaults['temperatures'][ $account_key ][ $device_key ] ) ) {
+					$defaults['temperatures'][ $account_key ][ $device_key ] = array();
+				}
+				foreach ( $zones as $prefix => $temperature ) {
+					if ( ! in_array( $prefix, array( 'A', 'B' ), true ) || ! is_scalar( $temperature ) || ( '' !== (string) $temperature && ( ! preg_match( '/^(?:\d{1,2})(?:\.\d)?$/D', (string) $temperature ) || (float) $temperature > 50 ) ) ) {
+						add_settings_error( self::DEFAULTS_OPTION, 'invalid_temperature', __( 'Enter temperatures from 0 to 50 in increments of 0.1, or leave them blank.', 'heating-schema-management' ) );
+						return $old;
+					}
+					if ( '' === (string) $temperature ) {
+						unset( $defaults['temperatures'][ $account_key ][ $device_key ][ $prefix ] );
+					} else {
+						$defaults['temperatures'][ $account_key ][ $device_key ][ $prefix ] = number_format( (float) $temperature, 1, '.', '' );
+					}
+				}
+			}
+		}
+
+		return $defaults;
 	}
 
 	public static function sanitize_credentials( $input ) {
@@ -346,6 +408,10 @@ final class Heating_Schema_Management {
 </label>
 <p class="description">
     <?php esc_html_e( 'Highlight schedule periods in red when a booked appointment falls within them and the heating target is 14°C or lower. Past bookings are ignored.', 'heating-schema-management' ); ?>
+    <?php if ( ! self::is_booking_plugin_active() ) : ?>
+        <br>
+        <?php esc_html_e( 'Simple Booking System is not active, so this setting has no effect until it is activated.', 'heating-schema-management' ); ?>
+    <?php endif; ?>
 </p>
 <?php
 	}
@@ -355,10 +421,18 @@ final class Heating_Schema_Management {
 			return;
 		}
 
+		$tab = isset( $_GET['tab'] ) && 'defaults' === $_GET['tab'] ? 'defaults' : 'account';
 		?>
 <div class="wrap">
     <h1><?php esc_html_e( 'Heating schema', 'heating-schema-management' ); ?></h1>
     <?php self::render_connection_notice(); ?>
+    <nav class="nav-tab-wrapper" aria-label="<?php esc_attr_e( 'Heating schema settings', 'heating-schema-management' ); ?>">
+        <a class="nav-tab <?php echo 'account' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( admin_url( 'options-general.php?page=' . self::SETTINGS_PAGE_SLUG ) ); ?>" <?php echo 'account' === $tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Account', 'heating-schema-management' ); ?></a>
+        <a class="nav-tab <?php echo 'defaults' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( admin_url( 'options-general.php?page=' . self::SETTINGS_PAGE_SLUG . '&tab=defaults' ) ); ?>" <?php echo 'defaults' === $tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Heating defaults', 'heating-schema-management' ); ?></a>
+    </nav>
+    <?php if ( 'defaults' === $tab ) : ?>
+        <?php self::render_defaults_settings(); ?>
+    <?php else : ?>
     <form action="options.php" method="post">
         <?php
 				settings_fields( 'heating_schema_settings' );
@@ -375,7 +449,62 @@ final class Heating_Schema_Management {
         <?php wp_nonce_field( self::TEST_ACTION ); ?>
         <?php submit_button( __( 'Test connection', 'heating-schema-management' ), 'secondary', 'submit', false ); ?>
     </form>
+    <?php endif; ?>
 </div>
+<?php
+	}
+
+	private static function render_defaults_settings() {
+		$defaults = get_option( self::DEFAULTS_OPTION, array() );
+		if ( ! is_array( $defaults ) ) {
+			$defaults = array();
+		}
+		$schema = get_transient( self::schema_cache_key() );
+		if ( ! is_array( $schema ) || ! isset( $schema['devices'] ) || ! is_array( $schema['devices'] ) ) {
+			$schema = self::retrieve_schema();
+		}
+		$account_key = self::zone_names_account_key();
+		?>
+    <p><?php esc_html_e( 'These values are saved for future use and do not change heating schedules.', 'heating-schema-management' ); ?></p>
+    <form action="options.php" method="post">
+        <?php settings_fields( 'heating_schema_defaults' ); ?>
+        <table class="form-table" role="presentation">
+            <tr>
+                <th scope="row"><label for="heating-before-start"><?php esc_html_e( 'Time before start time (minutes)', 'heating-schema-management' ); ?></label></th>
+                <td><input id="heating-before-start" type="number" min="0" step="1" required name="<?php echo esc_attr( self::DEFAULTS_OPTION ); ?>[before_start]" value="<?php echo esc_attr( isset( $defaults['before_start'] ) ? $defaults['before_start'] : 0 ); ?>"></td>
+            </tr>
+            <tr>
+                <th scope="row"><label for="heating-before-end"><?php esc_html_e( 'Time before end time (minutes)', 'heating-schema-management' ); ?></label></th>
+                <td><input id="heating-before-end" type="number" min="0" step="1" required name="<?php echo esc_attr( self::DEFAULTS_OPTION ); ?>[before_end]" value="<?php echo esc_attr( isset( $defaults['before_end'] ) ? $defaults['before_end'] : 0 ); ?>"></td>
+            </tr>
+        </table>
+        <h2><?php esc_html_e( 'Default temperatures', 'heating-schema-management' ); ?></h2>
+        <p><?php esc_html_e( 'Use the unit configured on your thermostat. Leave a temperature blank if it is not set.', 'heating-schema-management' ); ?></p>
+        <?php if ( is_wp_error( $schema ) ) : ?>
+            <div class="notice notice-error inline"><p><?php echo esc_html( $schema->get_error_message() ); ?></p></div>
+        <?php else : ?>
+            <?php $has_zones = false; ?>
+            <?php foreach ( $schema['devices'] as $device ) : ?>
+                <?php foreach ( $device['zones'] as $zone ) : ?>
+                    <?php
+					$has_zones   = true;
+					$device_key  = hash( 'sha256', $device['id'] );
+					$prefix      = $zone['prefix'];
+					$temperature = isset( $defaults['temperatures'][ $account_key ][ $device_key ][ $prefix ] ) ? $defaults['temperatures'][ $account_key ][ $device_key ][ $prefix ] : '';
+					$field_id    = 'heating-temperature-' . $device_key . '-' . $prefix;
+					?>
+                    <p>
+                        <label for="<?php echo esc_attr( $field_id ); ?>"><?php echo esc_html( $device['name'] . ' — ' . self::get_zone_name( $device['id'], $prefix, $zone['name'] ) ); ?></label>
+                        <input id="<?php echo esc_attr( $field_id ); ?>" type="number" min="0" max="50" step="0.1" name="<?php echo esc_attr( self::DEFAULTS_OPTION ); ?>[temperatures][<?php echo esc_attr( $account_key ); ?>][<?php echo esc_attr( $device_key ); ?>][<?php echo esc_attr( $prefix ); ?>]" value="<?php echo esc_attr( $temperature ); ?>">
+                    </p>
+                <?php endforeach; ?>
+            <?php endforeach; ?>
+            <?php if ( ! $has_zones ) : ?>
+                <p><?php esc_html_e( 'No heating zones are available for this account.', 'heating-schema-management' ); ?></p>
+            <?php endif; ?>
+        <?php endif; ?>
+        <?php submit_button( __( 'Save settings', 'heating-schema-management' ) ); ?>
+    </form>
 <?php
 	}
 
