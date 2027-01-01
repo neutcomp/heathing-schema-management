@@ -52,6 +52,9 @@ function admin_url( $path ) { return '/wp-admin/' . $path; }
 function is_wp_error( $value ) { return $value instanceof WP_Error; }
 function settings_fields( $group ) { echo '<input name="option_page" value="' . esc_attr( $group ) . '">'; }
 function submit_button( $label ) { echo '<button>' . esc_html( $label ) . '</button>'; }
+function wp_register_style( $handle, $src, $deps, $version ) {}
+function wp_enqueue_style( $handle ) { $GLOBALS['enqueued_styles'][] = $handle; }
+function wp_add_inline_style( $handle, $css ) { $GLOBALS['inline_styles'][ $handle ] = $css; }
 
 require dirname( __DIR__ ) . '/heating-schema-management.php';
 
@@ -140,7 +143,11 @@ expect( false !== strpos( $html, 'House — Living room' ) && false !== strpos( 
 expect( false !== strpos( $html, '[temperatures][' . $account . '][' . $device . '][A]" value="20.5"' ), 'The saved zone temperature must be displayed.' );
 expect( false !== strpos( $html, '[closed_temperatures][' . $account . '][' . $device . '][A]" value="14.5"' ), 'The saved closed temperature must be displayed.' );
 expect( 2 === substr_count( $html, 'Default open temperature</label>' ) && 2 === substr_count( $html, 'Default closed temperature</label>' ), 'Both temperatures must be labelled for each zone.' );
+expect( 2 === substr_count( $html, 'class="heating-schema-temperature-zone"' ) && 4 === substr_count( $html, 'class="heating-schema-temperature-row"' ), 'All zone temperature fields must use the aligned layout.' );
 expect( false === strpos( $html, 'Test connection' ), 'The defaults tab must not display the account form.' );
+
+Heating_Schema_Management::enqueue_schema_styles( 'settings_page_heating-schema-settings' );
+expect( in_array( 'heating-schema-defaults', $GLOBALS['enqueued_styles'], true ) && isset( $GLOBALS['inline_styles']['heating-schema-defaults'] ), 'The defaults layout styles must load on the settings page.' );
 
 $GLOBALS['schema'] = false;
 $GLOBALS['options']['heating_schema_credentials']['password'] = '';

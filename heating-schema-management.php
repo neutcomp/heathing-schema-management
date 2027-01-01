@@ -95,6 +95,15 @@ final class Heating_Schema_Management {
 	}
 
 	public static function enqueue_schema_styles( $hook_suffix ) {
+		if ( 'settings_page_' . self::SETTINGS_PAGE_SLUG === $hook_suffix ) {
+			wp_register_style( 'heating-schema-defaults', false, array(), '0.1.0' );
+			wp_enqueue_style( 'heating-schema-defaults' );
+			wp_add_inline_style(
+				'heating-schema-defaults',
+				'.heating-schema-temperature-zone{margin:20px 0}.heating-schema-temperature-zone legend{font-weight:600}.heating-schema-temperature-row{display:grid;grid-template-columns:minmax(0,20rem) 6rem;align-items:center;gap:12px;max-width:28rem;margin:10px 0}.heating-schema-temperature-row input[type=number]{width:100%;min-width:0}@media(max-width:480px){.heating-schema-temperature-row{grid-template-columns:1fr;gap:4px}.heating-schema-temperature-row input[type=number]{width:6rem}}'
+			);
+			return;
+		}
 		if ( 'toplevel_page_' . self::SCHEMA_PAGE_SLUG !== $hook_suffix ) {
 			return;
 		}
@@ -506,7 +515,7 @@ final class Heating_Schema_Management {
 					$device_key = hash( 'sha256', $device['id'] );
 					$prefix     = $zone['prefix'];
 					?>
-                    <fieldset>
+                    <fieldset class="heating-schema-temperature-zone">
                         <legend><?php echo esc_html( $device['name'] . ' — ' . self::get_zone_name( $device['id'], $prefix, $zone['name'] ) ); ?></legend>
                         <?php
 						foreach ( array(
@@ -516,7 +525,7 @@ final class Heating_Schema_Management {
 							$temperature = isset( $defaults[ $temperature_key ][ $account_key ][ $device_key ][ $prefix ] ) ? $defaults[ $temperature_key ][ $account_key ][ $device_key ][ $prefix ] : '';
 							$field_id    = 'heating-' . $temperature_key . '-' . $device_key . '-' . $prefix;
 							?>
-                        <p>
+                        <p class="heating-schema-temperature-row">
                             <label for="<?php echo esc_attr( $field_id ); ?>"><?php echo esc_html( $label ); ?></label>
                             <input id="<?php echo esc_attr( $field_id ); ?>" type="number" min="0" max="50" step="0.1" name="<?php echo esc_attr( self::DEFAULTS_OPTION ); ?>[<?php echo esc_attr( $temperature_key ); ?>][<?php echo esc_attr( $account_key ); ?>][<?php echo esc_attr( $device_key ); ?>][<?php echo esc_attr( $prefix ); ?>]" value="<?php echo esc_attr( $temperature ); ?>">
                         </p>
