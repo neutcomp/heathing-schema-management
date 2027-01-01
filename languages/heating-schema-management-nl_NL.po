@@ -532,11 +532,11 @@ msgstr "Synchroniseren"
 msgid "Preview for %1$s to %2$s, starting tomorrow. Nothing is sent to the thermostat."
 msgstr "Voorbeeld van %1$s tot en met %2$s, vanaf morgen. Er wordt niets naar de thermostaat verzonden."
 
-msgid "The club is open during default time slots and booked booking slots. Heating switches to the open temperature %1$d minutes before opening and to the closed temperature %2$d minutes before closing."
-msgstr "De club is open tijdens standaardtijdvakken en geboekte tijdvakken. De verwarming schakelt %1$d minuten voor opening naar de temperatuur voor open en %2$d minuten voor sluiting naar de temperatuur voor gesloten."
+msgid "The club is open during default time slots and all slots planned in the booking system, booked or not. Heating switches to the open temperature %1$d minutes before opening and to the closed temperature %2$d minutes before closing."
+msgstr "De club is open tijdens standaardtijdvakken en alle tijdvakken in het boekingssysteem, geboekt of niet. De verwarming schakelt %1$d minuten voor opening naar de temperatuur voor open en %2$d minuten voor sluiting naar de temperatuur voor gesloten."
 
-msgid "The booking integration is not active, so bookings are not included."
-msgstr "De boekingsintegratie is niet actief, dus boekingen zijn niet meegenomen."
+msgid "The booking integration is not active, so booking system slots are not included."
+msgstr "De boekingsintegratie is niet actief, dus tijdvakken uit het boekingssysteem zijn niet meegenomen."
 
 msgid "Current values (%s)"
 msgstr "Huidige waarden (%s)"
@@ -571,8 +571,8 @@ msgstr "De thermostaat accepteert maximaal zes punten per dag, dus deze waarden 
 msgid "No schedule points are set."
 msgstr "Er zijn geen schakelpunten ingesteld."
 
-msgid "booking"
-msgstr "boeking"
+msgid "booking system"
+msgstr "boekingssysteem"
 
 msgid "default time slot"
 msgstr "standaardtijdvak"
@@ -583,5 +583,5 @@ msgstr "De club is de hele dag gesloten."
 msgid "Open: %s"
 msgstr "Open: %s"
 
-msgid "Could not read the bookings."
-msgstr "Kan de boekingen niet lezen."
+msgid "Could not read the booking system slots."
+msgstr "Kan de tijdvakken uit het boekingssysteem niet lezen."

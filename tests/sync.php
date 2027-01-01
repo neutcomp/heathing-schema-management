@@ -37,7 +37,8 @@ class Fake_WPDB {
 	public $last_error = '';
 	public $rows = array();
 	public $arguments = array();
-	public function prepare( $sql, ...$arguments ) { $this->arguments = $arguments; return $sql; }
+	public $sql = '';
+	public function prepare( $sql, ...$arguments ) { $this->sql = $sql; $this->arguments = $arguments; return $sql; }
 	public function get_results( $sql ) { return $this->rows; }
 }
 
@@ -110,13 +111,14 @@ expect( 8 === count( $tables ) && false !== strpos( $html, 'Set the default open
 expect( 7 === substr_count( $html, 'class="heating-schema-calendar-day"' ) && strpos( $html, '02-01' ) < strpos( $html, '08-01' ), 'The calendar must show seven days starting tomorrow.' );
 // Friday 8 January only has the overnight default slot, which belongs to that weekday.
 expect( array( array( '00:00', '12.0' ), array( '21:30', '20.0' ) ) === $tables[7], 'Each day must use its own default slots: ' . json_encode( $tables[7] ) );
-expect( false !== strpos( $html, '12:00–15:00 (booking)' ), 'Bookings must be shown in local time for every zone.' );
+expect( false !== strpos( $html, '12:00–15:00 (booking system)' ), 'Booking system slots must be shown in local time for every zone.' );
+expect( false === strpos( $GLOBALS['wpdb']->sql, 'sbs_bookings' ), 'Slots without a booking must count too.' );
 // The last query is for the seventh day.
 expect( array( '2027-01-06 23:00:00', '2027-01-09 23:00:00' ) === $GLOBALS['wpdb']->arguments, 'Bookings must be queried by UTC boundaries for each day.' );
 
 $GLOBALS['options']['heating_schema_credentials']['booking_integration'] = '0';
 $html = sync_page();
-expect( false === strpos( $html, '(booking)' ) && false !== strpos( $html, 'bookings are not included' ), 'A disabled integration must ignore bookings and say so.' );
+expect( false === strpos( $html, '(booking system)' ) && false !== strpos( $html, 'booking system slots are not included' ), 'A disabled integration must ignore the booking system and say so.' );
 
 $GLOBALS['options']['heating_schema_credentials']['booking_integration'] = '1';
 
@@ -133,6 +135,6 @@ unset( $_GET['sync_date'] );
 
 $GLOBALS['wpdb']->last_error = 'broken';
 $html = sync_page();
-expect( false !== strpos( $html, 'Could not read the bookings.' ) && array() === tables( $html ), 'A database error must not look like a closed day.' );
+expect( false !== strpos( $html, 'Could not read the booking system slots.' ) && array() === tables( $html ), 'A database error must not look like a closed day.' );
 
 echo "Sync preview checks passed.\n";

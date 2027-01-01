@@ -29,7 +29,7 @@ Under **Heating schema → Default time slots**, Editors and administrators can 
 
 **Heating schema → Sync** shows, for each zone, the programme currently on the thermostat for tomorrow's weekday. Below it, a calendar for the seven days starting tomorrow shows per day the values each zone should get. It is a preview only and sends nothing to the thermostat. Select a date above the calendar to view a single day instead; the current programme then follows that date's weekday.
 
-- The club is open during the default time slots of that zone and during booked Simple Booking System slots (bookings apply to all zones, and only when the booking integration is enabled).
+- The club is open during the default time slots of that zone and during every slot planned in Simple Booking System, booked or not (these apply to all zones, and only when the booking integration is enabled).
 - Heating switches to the default open temperature the configured minutes before opening, and to the default closed temperature the configured minutes before closing. Overlapping or back-to-back openings are combined first.
 - Both temperatures must be set for a zone. A warning appears when the result needs more than the six points per day the thermostat accepts.
 

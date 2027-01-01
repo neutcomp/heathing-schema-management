@@ -870,9 +870,9 @@ final class Heating_Schema_Management {
     <?php else : ?>
         <p><?php echo esc_html( sprintf( /* translators: 1: weekday name, 2: date. */ __( 'Preview for %1$s %2$s. Nothing is sent to the thermostat.', 'heating-schema-management' ), $days[ $weekday ], $first->format( 'd-m-Y' ) ) ); ?></p>
     <?php endif; ?>
-    <p><?php echo esc_html( sprintf( /* translators: 1: minutes before opening, 2: minutes before closing. */ __( 'The club is open during default time slots and booked booking slots. Heating switches to the open temperature %1$d minutes before opening and to the closed temperature %2$d minutes before closing.', 'heating-schema-management' ), $before_start, $before_end ) ); ?></p>
+    <p><?php echo esc_html( sprintf( /* translators: 1: minutes before opening, 2: minutes before closing. */ __( 'The club is open during default time slots and all slots planned in the booking system, booked or not. Heating switches to the open temperature %1$d minutes before opening and to the closed temperature %2$d minutes before closing.', 'heating-schema-management' ), $before_start, $before_end ) ); ?></p>
     <?php if ( ! self::is_booking_integration_enabled() ) : ?>
-        <div class="notice notice-warning inline"><p><?php esc_html_e( 'The booking integration is not active, so bookings are not included.', 'heating-schema-management' ); ?></p></div>
+        <div class="notice notice-warning inline"><p><?php esc_html_e( 'The booking integration is not active, so booking system slots are not included.', 'heating-schema-management' ); ?></p></div>
     <?php endif; ?>
     <?php if ( null !== $error ) : ?>
         <div class="notice notice-error inline"><p><?php echo esc_html( $error ); ?></p></div>
@@ -996,7 +996,7 @@ final class Heating_Schema_Management {
 			if ( $opening['from'] >= 1440 || $opening['to'] <= 0 ) {
 				continue;
 			}
-			$labels[] = self::format_minutes( $opening['from'] ) . '–' . self::format_minutes( $opening['to'] ) . ' (' . ( 'booking' === $opening['source'] ? __( 'booking', 'heating-schema-management' ) : __( 'default time slot', 'heating-schema-management' ) ) . ')';
+			$labels[] = self::format_minutes( $opening['from'] ) . '–' . self::format_minutes( $opening['to'] ) . ' (' . ( 'booking' === $opening['source'] ? __( 'booking system', 'heating-schema-management' ) : __( 'default time slot', 'heating-schema-management' ) ) . ')';
 		}
 		echo '<p class="description">' . esc_html( empty( $labels ) ? __( 'The club is closed all day.', 'heating-schema-management' ) : sprintf( /* translators: %s is a list of opening times. */ __( 'Open: %s', 'heating-schema-management' ), implode( ', ', $labels ) ) ) . '</p>';
 	}
@@ -1036,22 +1036,20 @@ final class Heating_Schema_Management {
 		}
 
 		global $wpdb;
-		$utc            = new DateTimeZone( 'UTC' );
-		$slots_table    = $wpdb->prefix . 'sbs_slots';
-		$bookings_table = $wpdb->prefix . 'sbs_bookings';
-		$rows           = $wpdb->get_results(
+		$utc         = new DateTimeZone( 'UTC' );
+		$slots_table = $wpdb->prefix . 'sbs_slots';
+		$rows        = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT DISTINCT s.starts_at, s.ends_at
-				FROM {$slots_table} s
-				INNER JOIN {$bookings_table} b ON b.slot_id = s.id
-				WHERE s.starts_at >= %s AND s.starts_at < %s
-				ORDER BY s.starts_at ASC",
+				"SELECT starts_at, ends_at
+				FROM {$slots_table}
+				WHERE starts_at >= %s AND starts_at < %s
+				ORDER BY starts_at ASC",
 				$date->modify( '-1 day' )->setTimezone( $utc )->format( 'Y-m-d H:i:s' ),
 				$date->modify( '+2 days' )->setTimezone( $utc )->format( 'Y-m-d H:i:s' )
 			)
 		);
 		if ( ! empty( $wpdb->last_error ) || ! is_array( $rows ) ) {
-			return new WP_Error( 'heating_bookings_unreadable', __( 'Could not read the bookings.', 'heating-schema-management' ) );
+			return new WP_Error( 'heating_bookings_unreadable', __( 'Could not read the booking system slots.', 'heating-schema-management' ) );
 		}
 
 		// Wall-clock minutes, so a daylight saving change does not shift the times.
