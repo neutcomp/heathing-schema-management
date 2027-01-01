@@ -685,6 +685,10 @@ final class Heating_Schema_Management {
     <?php elseif ( empty( $zones ) ) : ?>
         <p><?php esc_html_e( 'No heating zones are available for this account.', 'heating-schema-management' ); ?></p>
     <?php endif; ?>
+    <?php if ( ! empty( $zones ) ) : ?>
+        <h2><?php esc_html_e( 'Add a time slot', 'heating-schema-management' ); ?></h2>
+        <?php self::render_default_slot_form( '', array( 'day' => '0', 'start' => '', 'end' => '', 'zone' => '' ), $zones ); ?>
+    <?php endif; ?>
     <h2><?php esc_html_e( 'Saved time slots', 'heating-schema-management' ); ?></h2>
     <?php if ( empty( $slots ) ) : ?>
         <p><?php esc_html_e( 'No default time slots have been saved.', 'heating-schema-management' ); ?></p>
@@ -692,10 +696,6 @@ final class Heating_Schema_Management {
         <?php foreach ( $slots as $id => $slot ) : ?>
             <?php self::render_default_slot_form( $id, $slot, $zones ); ?>
         <?php endforeach; ?>
-    <?php endif; ?>
-    <?php if ( ! empty( $zones ) ) : ?>
-        <h2><?php esc_html_e( 'Add a time slot', 'heating-schema-management' ); ?></h2>
-        <?php self::render_default_slot_form( '', array( 'day' => '0', 'start' => '', 'end' => '', 'zone' => '' ), $zones ); ?>
     <?php endif; ?>
 </div>
 		<?php

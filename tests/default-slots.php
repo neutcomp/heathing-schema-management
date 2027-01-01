@@ -122,6 +122,7 @@ Heating_Schema_Management::render_default_slots_page();
 $html = ob_get_clean();
 expect( false !== strpos( $html, 'House — Living room' ) && false !== strpos( $html, 'value="01:00"' ) && false !== strpos( $html, 'Delete time slot' ), 'The page must display saved slots and custom zone names.' );
 expect( false !== strpos( $html, 'do not change the heating schedule' ), 'The page must explain that slots do not control the thermostat.' );
+expect( false !== strpos( $html, '<h2>Add a time slot</h2>' ) && false !== strpos( $html, '<h2>Saved time slots</h2>' ) && strpos( $html, '<h2>Add a time slot</h2>' ) < strpos( $html, '<h2>Saved time slots</h2>' ), 'The add form must appear above the saved slots.' );
 
 $GLOBALS['fail_update'] = true;
 submit_slot( array( 'operation' => 'delete', 'slot_id' => 'slot-1' ) );
