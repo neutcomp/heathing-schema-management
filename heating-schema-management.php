@@ -292,25 +292,28 @@ final class Heating_Schema_Management {
 			$defaults[ $key ] = (int) $value;
 		}
 
-		if ( isset( $input['temperatures'] ) ) {
+		foreach ( array( 'temperatures', 'closed_temperatures' ) as $temperature_key ) {
+			if ( ! isset( $input[ $temperature_key ] ) ) {
+				continue;
+			}
 			$account_key = self::zone_names_account_key();
-			if ( ! is_array( $input['temperatures'] ) || ! isset( $input['temperatures'][ $account_key ] ) || ! is_array( $input['temperatures'][ $account_key ] ) ) {
+			if ( ! is_array( $input[ $temperature_key ] ) || ! isset( $input[ $temperature_key ][ $account_key ] ) || ! is_array( $input[ $temperature_key ][ $account_key ] ) ) {
 				add_settings_error( self::DEFAULTS_OPTION, 'invalid_temperature', __( 'Enter temperatures from 0 to 50 in increments of 0.1, or leave them blank.', 'heating-schema-management' ) );
 				return $old;
 			}
-			if ( ! isset( $defaults['temperatures'] ) || ! is_array( $defaults['temperatures'] ) ) {
-				$defaults['temperatures'] = array();
+			if ( ! isset( $defaults[ $temperature_key ] ) || ! is_array( $defaults[ $temperature_key ] ) ) {
+				$defaults[ $temperature_key ] = array();
 			}
-			if ( ! isset( $defaults['temperatures'][ $account_key ] ) || ! is_array( $defaults['temperatures'][ $account_key ] ) ) {
-				$defaults['temperatures'][ $account_key ] = array();
+			if ( ! isset( $defaults[ $temperature_key ][ $account_key ] ) || ! is_array( $defaults[ $temperature_key ][ $account_key ] ) ) {
+				$defaults[ $temperature_key ][ $account_key ] = array();
 			}
-			foreach ( $input['temperatures'][ $account_key ] as $device_key => $zones ) {
+			foreach ( $input[ $temperature_key ][ $account_key ] as $device_key => $zones ) {
 				if ( ! is_string( $device_key ) || ! preg_match( '/^[a-f0-9]{64}$/D', $device_key ) || ! is_array( $zones ) ) {
 					add_settings_error( self::DEFAULTS_OPTION, 'invalid_temperature', __( 'Enter temperatures from 0 to 50 in increments of 0.1, or leave them blank.', 'heating-schema-management' ) );
 					return $old;
 				}
-				if ( ! isset( $defaults['temperatures'][ $account_key ][ $device_key ] ) || ! is_array( $defaults['temperatures'][ $account_key ][ $device_key ] ) ) {
-					$defaults['temperatures'][ $account_key ][ $device_key ] = array();
+				if ( ! isset( $defaults[ $temperature_key ][ $account_key ][ $device_key ] ) || ! is_array( $defaults[ $temperature_key ][ $account_key ][ $device_key ] ) ) {
+					$defaults[ $temperature_key ][ $account_key ][ $device_key ] = array();
 				}
 				foreach ( $zones as $prefix => $temperature ) {
 					if ( ! in_array( $prefix, array( 'A', 'B' ), true ) || ! is_scalar( $temperature ) || ( '' !== (string) $temperature && ( ! preg_match( '/^(?:\d{1,2})(?:\.\d)?$/D', (string) $temperature ) || (float) $temperature > 50 ) ) ) {
@@ -318,9 +321,9 @@ final class Heating_Schema_Management {
 						return $old;
 					}
 					if ( '' === (string) $temperature ) {
-						unset( $defaults['temperatures'][ $account_key ][ $device_key ][ $prefix ] );
+						unset( $defaults[ $temperature_key ][ $account_key ][ $device_key ][ $prefix ] );
 					} else {
-						$defaults['temperatures'][ $account_key ][ $device_key ][ $prefix ] = number_format( (float) $temperature, 1, '.', '' );
+						$defaults[ $temperature_key ][ $account_key ][ $device_key ][ $prefix ] = number_format( (float) $temperature, 1, '.', '' );
 					}
 				}
 			}
@@ -478,7 +481,7 @@ final class Heating_Schema_Management {
                 <td><input id="heating-before-end" type="number" min="0" step="1" required name="<?php echo esc_attr( self::DEFAULTS_OPTION ); ?>[before_end]" value="<?php echo esc_attr( isset( $defaults['before_end'] ) ? $defaults['before_end'] : 0 ); ?>"></td>
             </tr>
         </table>
-        <h2><?php esc_html_e( 'Default temperatures', 'heating-schema-management' ); ?></h2>
+        <h2><?php esc_html_e( 'Default open and closed temperatures', 'heating-schema-management' ); ?></h2>
         <p><?php esc_html_e( 'Use the unit configured on your thermostat. Leave a temperature blank if it is not set.', 'heating-schema-management' ); ?></p>
         <?php if ( is_wp_error( $schema ) ) : ?>
             <div class="notice notice-error inline"><p><?php echo esc_html( $schema->get_error_message() ); ?></p></div>
@@ -487,16 +490,26 @@ final class Heating_Schema_Management {
             <?php foreach ( $schema['devices'] as $device ) : ?>
                 <?php foreach ( $device['zones'] as $zone ) : ?>
                     <?php
-					$has_zones   = true;
-					$device_key  = hash( 'sha256', $device['id'] );
-					$prefix      = $zone['prefix'];
-					$temperature = isset( $defaults['temperatures'][ $account_key ][ $device_key ][ $prefix ] ) ? $defaults['temperatures'][ $account_key ][ $device_key ][ $prefix ] : '';
-					$field_id    = 'heating-temperature-' . $device_key . '-' . $prefix;
+					$has_zones  = true;
+					$device_key = hash( 'sha256', $device['id'] );
+					$prefix     = $zone['prefix'];
 					?>
-                    <p>
-                        <label for="<?php echo esc_attr( $field_id ); ?>"><?php echo esc_html( $device['name'] . ' — ' . self::get_zone_name( $device['id'], $prefix, $zone['name'] ) ); ?></label>
-                        <input id="<?php echo esc_attr( $field_id ); ?>" type="number" min="0" max="50" step="0.1" name="<?php echo esc_attr( self::DEFAULTS_OPTION ); ?>[temperatures][<?php echo esc_attr( $account_key ); ?>][<?php echo esc_attr( $device_key ); ?>][<?php echo esc_attr( $prefix ); ?>]" value="<?php echo esc_attr( $temperature ); ?>">
-                    </p>
+                    <fieldset>
+                        <legend><?php echo esc_html( $device['name'] . ' — ' . self::get_zone_name( $device['id'], $prefix, $zone['name'] ) ); ?></legend>
+                        <?php
+						foreach ( array(
+							'temperatures'        => __( 'Default open temperature', 'heating-schema-management' ),
+							'closed_temperatures' => __( 'Default closed temperature', 'heating-schema-management' ),
+						) as $temperature_key => $label ) :
+							$temperature = isset( $defaults[ $temperature_key ][ $account_key ][ $device_key ][ $prefix ] ) ? $defaults[ $temperature_key ][ $account_key ][ $device_key ][ $prefix ] : '';
+							$field_id    = 'heating-' . $temperature_key . '-' . $device_key . '-' . $prefix;
+							?>
+                        <p>
+                            <label for="<?php echo esc_attr( $field_id ); ?>"><?php echo esc_html( $label ); ?></label>
+                            <input id="<?php echo esc_attr( $field_id ); ?>" type="number" min="0" max="50" step="0.1" name="<?php echo esc_attr( self::DEFAULTS_OPTION ); ?>[<?php echo esc_attr( $temperature_key ); ?>][<?php echo esc_attr( $account_key ); ?>][<?php echo esc_attr( $device_key ); ?>][<?php echo esc_attr( $prefix ); ?>]" value="<?php echo esc_attr( $temperature ); ?>">
+                        </p>
+                        <?php endforeach; ?>
+                    </fieldset>
                 <?php endforeach; ?>
             <?php endforeach; ?>
             <?php if ( ! $has_zones ) : ?>

@@ -22,7 +22,7 @@ When Simple Booking System is active, enable its integration under Settings > He
 
 When another user has the schema page open, a notice recommends coordinating before saving. Presence updates run every 30 seconds and expire after 75 seconds without a response; this is a heads-up, not an edit lock.
 
-The Heating defaults settings tab stores times before the start and end in minutes, plus an optional default temperature per account, device, and zone. Times default to zero and temperatures use the thermostat's configured unit. These settings are saved for future use and do not yet affect heating schedules.
+The Heating defaults settings tab stores times before the start and end in minutes, plus optional default open and closed temperatures per account, device, and zone. Existing default temperatures are treated as open temperatures. Times default to zero and temperatures use the thermostat's configured unit. These settings are saved for future use and do not yet affect heating schedules.
 
 The connection uses the unofficial iT500 authentication flow implemented by pyit500. The API requires an MD5 password digest in the login request. This is compatibility behavior for that protocol, not a recommended password-storage method. TLS certificate verification remains enabled.
 

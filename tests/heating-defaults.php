@@ -104,6 +104,33 @@ $separate = Heating_Schema_Management::sanitize_defaults( $input );
 expect( '20.5' === $separate['temperatures'][ $account ][ $device ]['A'] && '18.0' === $separate['temperatures'][ $other_account ][ $device ]['A'], 'Account temperatures must remain separate.' );
 
 $GLOBALS['options']['heating_schema_credentials']['username'] = 'account-one';
+$closed_input = array(
+	'before_start'        => '30',
+	'before_end'          => '15',
+	'temperatures'        => array( $account => array( $device => array( 'A' => '20.5', 'B' => '0' ) ) ),
+	'closed_temperatures' => array( $account => array( $device => array( 'A' => '14.5', 'B' => '0' ) ) ),
+);
+$with_closed = Heating_Schema_Management::sanitize_defaults( $closed_input );
+expect( $saved['temperatures'] === $with_closed['temperatures'], 'Existing open temperatures must be preserved.' );
+expect( '14.5' === $with_closed['closed_temperatures'][ $account ][ $device ]['A'] && '0.0' === $with_closed['closed_temperatures'][ $account ][ $device ]['B'], 'Closed temperatures must be saved independently.' );
+expect( $with_closed === Heating_Schema_Management::sanitize_defaults( $with_closed ), 'Saving both temperatures must tolerate being sanitized twice.' );
+$GLOBALS['options']['heating_schema_defaults'] = $with_closed;
+$closed_input['closed_temperatures'][ $account ][ $device ]['A'] = '';
+$cleared_closed = Heating_Schema_Management::sanitize_defaults( $closed_input );
+expect( ! isset( $cleared_closed['closed_temperatures'][ $account ][ $device ]['A'] ) && '20.5' === $cleared_closed['temperatures'][ $account ][ $device ]['A'] && '0.0' === $cleared_closed['closed_temperatures'][ $account ][ $device ]['B'], 'Clearing a closed temperature must preserve the open temperature and other zones.' );
+$closed_input['closed_temperatures'][ $account ][ $device ]['A'] = '50.1';
+$error_count = count( $GLOBALS['settings_errors'] );
+expect( $with_closed === Heating_Schema_Management::sanitize_defaults( $closed_input ) && count( $GLOBALS['settings_errors'] ) > $error_count, 'Invalid closed temperatures must be rejected with an error.' );
+$offsets_only = Heating_Schema_Management::sanitize_defaults( array( 'before_start' => '0', 'before_end' => '5' ) );
+expect( $with_closed['closed_temperatures'] === $offsets_only['closed_temperatures'], 'Saving without available zones must preserve closed temperatures.' );
+
+$GLOBALS['options']['heating_schema_credentials']['username'] = 'account-two';
+$closed_input['closed_temperatures'] = array( $other_account => array( $device => array( 'A' => '12' ) ) );
+unset( $closed_input['temperatures'] );
+$separate_closed = Heating_Schema_Management::sanitize_defaults( $closed_input );
+expect( '14.5' === $separate_closed['closed_temperatures'][ $account ][ $device ]['A'] && '12.0' === $separate_closed['closed_temperatures'][ $other_account ][ $device ]['A'], 'Closed temperatures must remain separate per account.' );
+
+$GLOBALS['options']['heating_schema_credentials']['username'] = 'account-one';
 $GLOBALS['options']['heating_schema_zone_names'] = array( $account => array( 'device-1' => array( 'A' => 'Living room' ) ) );
 $_GET['tab'] = 'defaults';
 ob_start();
@@ -111,6 +138,8 @@ Heating_Schema_Management::render_settings_page();
 $html = ob_get_clean();
 expect( false !== strpos( $html, 'House — Living room' ) && false !== strpos( $html, 'House — Zone 2' ), 'All available zones must be displayed with their saved names.' );
 expect( false !== strpos( $html, '[temperatures][' . $account . '][' . $device . '][A]" value="20.5"' ), 'The saved zone temperature must be displayed.' );
+expect( false !== strpos( $html, '[closed_temperatures][' . $account . '][' . $device . '][A]" value="14.5"' ), 'The saved closed temperature must be displayed.' );
+expect( 2 === substr_count( $html, 'Default open temperature</label>' ) && 2 === substr_count( $html, 'Default closed temperature</label>' ), 'Both temperatures must be labelled for each zone.' );
 expect( false === strpos( $html, 'Test connection' ), 'The defaults tab must not display the account form.' );
 
 $GLOBALS['schema'] = false;

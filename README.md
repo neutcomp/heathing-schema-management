@@ -17,7 +17,7 @@ When another user has the schema page open, a notice appears recommending that y
 
 ## Heating defaults
 
-The **Heating defaults** tab under **Settings → Heating schema management** saves the time before the start and end in minutes, and an optional default temperature for each available zone. Times default to zero; temperatures may be left blank and use the thermostat's configured unit. Zone temperatures are stored separately per account and device. The tab loads the current zones from the heating system when the schema cache has expired.
+The **Heating defaults** tab under **Settings → Heating schema management** saves the time before the start and end in minutes, and optional default open and closed temperatures for each available zone. Existing default temperatures are treated as open temperatures. Times default to zero; temperatures may be left blank and use the thermostat's configured unit. Zone temperatures are stored separately per account and device. The tab loads the current zones from the heating system when the schema cache has expired.
 
 These settings are stored for future use and do not yet affect schedules or heating.
 

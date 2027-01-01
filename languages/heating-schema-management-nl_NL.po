@@ -86,8 +86,14 @@ msgstr "Tijd vóór de begintijd (minuten)"
 msgid "Time before end time (minutes)"
 msgstr "Tijd vóór de eindtijd (minuten)"
 
-msgid "Default temperatures"
-msgstr "Standaardtemperaturen"
+msgid "Default open and closed temperatures"
+msgstr "Standaardtemperaturen bij open en gesloten"
+
+msgid "Default open temperature"
+msgstr "Standaardtemperatuur bij open"
+
+msgid "Default closed temperature"
+msgstr "Standaardtemperatuur bij gesloten"
 
 msgid "Use the unit configured on your thermostat. Leave a temperature blank if it is not set."
 msgstr "Gebruik de eenheid die op uw thermostaat is ingesteld. Laat een temperatuur leeg als deze niet is ingesteld."
