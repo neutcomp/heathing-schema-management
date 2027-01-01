@@ -62,3 +62,7 @@ Schedule points support times from 00:00 to 23:59 and temperatures from 0 to 50 
 ## Translation
 
 The plugin includes a Dutch (Netherlands) translation. Set the WordPress site language to **Nederlands** to use it. Translation files are in the `languages` directory.
+
+## Manual
+
+Under **Settings → Heating schema management → Manual**, the plugin offers a one-page PDF guide. WordPress sites using a Dutch locale receive the Dutch PDF; other locales receive the English PDF. The manuals are stored in `assets/manuals`.

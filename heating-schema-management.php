@@ -748,12 +748,39 @@ final class Heating_Schema_Management {
 <?php
 	}
 
+	private static function get_manual_url() {
+		$locale = function_exists( 'determine_locale' ) ? determine_locale() : get_locale();
+		$manual = 0 === strpos( $locale, 'nl' )
+			? 'handleiding-heating-schema-management-nl.pdf'
+			: 'heating-schema-management-manual-en.pdf';
+
+		return plugins_url( 'assets/manuals/' . $manual, __FILE__ );
+	}
+
+	private static function render_manual_settings() {
+		$locale = function_exists( 'determine_locale' ) ? determine_locale() : get_locale();
+		$is_dutch = 0 === strpos( $locale, 'nl' );
+		?>
+<h2><?php echo $is_dutch ? esc_html__( 'Handleiding', 'heating-schema-management' ) : esc_html__( 'Manual', 'heating-schema-management' ); ?></h2>
+<p><?php echo $is_dutch
+	? esc_html__( 'Download of bekijk de handleiding voor deze WordPress-taal.', 'heating-schema-management' )
+	: esc_html__( 'Download or view the manual for this WordPress language.', 'heating-schema-management' ); ?></p>
+<p><a class="button button-primary" href="<?php echo esc_url( self::get_manual_url() ); ?>" target="_blank" rel="noopener">
+    <?php echo $is_dutch ? esc_html__( 'Handleiding downloaden', 'heating-schema-management' ) : esc_html__( 'Download manual', 'heating-schema-management' ); ?>
+</a></p>
+		<?php
+	}
+
 	public static function render_settings_page() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
 
-		$tab = isset( $_GET['tab'] ) && 'defaults' === $_GET['tab'] ? 'defaults' : 'account';
+		$tab = isset( $_GET['tab'] ) && in_array( $_GET['tab'], array( 'defaults', 'manual' ), true )
+			? sanitize_key( $_GET['tab'] )
+			: 'account';
+		$manual_locale = function_exists( 'determine_locale' ) ? determine_locale() : get_locale();
+		$is_dutch_manual = 0 === strpos( $manual_locale, 'nl' );
 		?>
 <div class="wrap">
     <h1><?php esc_html_e( 'Heating schema', 'heating-schema-management' ); ?></h1>
@@ -761,8 +788,11 @@ final class Heating_Schema_Management {
     <nav class="nav-tab-wrapper" aria-label="<?php esc_attr_e( 'Heating schema settings', 'heating-schema-management' ); ?>">
         <a class="nav-tab <?php echo 'account' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( admin_url( 'options-general.php?page=' . self::SETTINGS_PAGE_SLUG ) ); ?>" <?php echo 'account' === $tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Account', 'heating-schema-management' ); ?></a>
         <a class="nav-tab <?php echo 'defaults' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( admin_url( 'options-general.php?page=' . self::SETTINGS_PAGE_SLUG . '&tab=defaults' ) ); ?>" <?php echo 'defaults' === $tab ? 'aria-current="page"' : ''; ?>><?php esc_html_e( 'Heating defaults', 'heating-schema-management' ); ?></a>
+        <a class="nav-tab <?php echo 'manual' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( admin_url( 'options-general.php?page=' . self::SETTINGS_PAGE_SLUG . '&tab=manual' ) ); ?>" <?php echo 'manual' === $tab ? 'aria-current="page"' : ''; ?>><?php echo $is_dutch_manual ? esc_html__( 'Handleiding', 'heating-schema-management' ) : esc_html__( 'Manual', 'heating-schema-management' ); ?></a>
     </nav>
-    <?php if ( 'defaults' === $tab ) : ?>
+    <?php if ( 'manual' === $tab ) : ?>
+        <?php self::render_manual_settings(); ?>
+    <?php elseif ( 'defaults' === $tab ) : ?>
         <?php self::render_defaults_settings(); ?>
     <?php else : ?>
     <form action="options.php" method="post">
