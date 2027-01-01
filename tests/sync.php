@@ -43,9 +43,31 @@ class Fake_WPDB {
 }
 
 function add_action( $hook, $callback ) {}
+function register_deactivation_hook( $file, $callback ) {}
+function wp_next_scheduled( $hook ) { return isset( $GLOBALS['scheduled'][ $hook ] ) ? $GLOBALS['scheduled'][ $hook ] : false; }
+function wp_schedule_single_event( $time, $hook ) { $GLOBALS['scheduled'][ $hook ] = $time; }
+function wp_clear_scheduled_hook( $hook ) { unset( $GLOBALS['scheduled'][ $hook ] ); }
+function wp_date( $format, $timestamp ) { return ( new DateTimeImmutable( '@' . $timestamp ) )->setTimezone( new DateTimeZone( 'Europe/Amsterdam' ) )->format( $format ); }
+function update_option( $name, $value, $autoload = null ) { $GLOBALS['options'][ $name ] = $value; return true; }
+function delete_transient( $key ) {}
+function is_email( $email ) { return false !== filter_var( $email, FILTER_VALIDATE_EMAIL ); }
+function sanitize_text_field( $value ) { return trim( $value ); }
+function add_settings_error( $setting, $code, $message ) { $GLOBALS['settings_errors'][] = $code; }
+function wp_mail( $to, $subject, $message ) { $GLOBALS['mails'][] = compact( 'to', 'subject', 'message' ); return true; }
+function add_query_arg( $data, $url ) { return $url . '?' . http_build_query( $data ); }
+function wp_remote_get( $url, $args ) {
+	parse_str( parse_url( $url, PHP_URL_QUERY ), $query );
+	$GLOBALS['writes'][] = array( $query['name1'], $query['value1'] );
+	return array( 'body' => '<r><setMultiDeviceAttributes2Response><retCode>' . $GLOBALS['return_code'] . '</retCode></setMultiDeviceAttributes2Response></r>' );
+}
 function get_option( $name, $default = false ) { return isset( $GLOBALS['options'][ $name ] ) ? $GLOBALS['options'][ $name ] : $default; }
 function set_transient( $key, $value, $expiration ) {}
-function current_user_can( $capability ) { return true; }
+function current_user_can( $capability ) { return empty( $GLOBALS['forbidden'] ); }
+function check_admin_referer( $action ) { $GLOBALS['nonce_checked'] = $action; }
+function wp_safe_redirect( $url ) { throw new RuntimeException( $url ); }
+function wp_die( $message ) { throw new LogicException( $message ); }
+function wp_nonce_field( $action ) {}
+function esc_js( $value ) { return addslashes( $value ); }
 function current_datetime() { return new DateTimeImmutable( '2027-01-01 14:00', new DateTimeZone( 'Europe/Amsterdam' ) ); }
 function is_wp_error( $value ) { return $value instanceof WP_Error; }
 function __( $message, $domain = null ) { return $message; }
@@ -66,7 +88,7 @@ function wp_remote_post( $url, $args ) {
 	}
 	// Saturday zone A: 07:00 at 19.5 degrees.
 	$program = '7' . '0' . chr( 19 + 48 ) . '5';
-	return array( 'body' => '<r><getDeviceAttributesWithValuesResponse><attrList><name>A05</name><value>' . $program . '</value></attrList><attrList><name>B05</name><value></value></attrList></getDeviceAttributesWithValuesResponse></r>' );
+	return array( 'body' => '<r><getDeviceAttributesWithValuesResponse><attrList><name>A04</name><value></value></attrList><attrList><name>A05</name><value>' . $program . '</value></attrList><attrList><name>B05</name><value></value></attrList></getDeviceAttributesWithValuesResponse></r>' );
 }
 function wp_remote_retrieve_response_code( $response ) { return 200; }
 function wp_remote_retrieve_body( $response ) { return $response['body']; }
@@ -136,5 +158,91 @@ unset( $_GET['sync_date'] );
 $GLOBALS['wpdb']->last_error = 'broken';
 $html = sync_page();
 expect( false !== strpos( $html, 'Could not read the booking system slots.' ) && array() === tables( $html ), 'A database error must not look like a closed day.' );
+
+$GLOBALS['wpdb']->last_error = '';
+$GLOBALS['wpdb']->rows       = array();
+$hook                        = 'heating_schema_nightly_sync_run';
+$GLOBALS['writes']           = array();
+$GLOBALS['mails']            = array();
+$GLOBALS['return_code']      = '0';
+
+Heating_Schema_Management::run_nightly_sync();
+expect( array() === $GLOBALS['writes'], 'A disabled sync must not write to the thermostat.' );
+
+$settings = Heating_Schema_Management::sanitize_nightly_settings( array( 'enabled' => '1', 'success_emails' => ' a@example.com;b@example.com; ', 'failure_emails' => 'c@example.com' ) );
+expect( 'a@example.com; b@example.com' === $settings['success_emails'], 'Multiple addresses must be accepted.' );
+$GLOBALS['options']['heating_schema_nightly_sync'] = $settings;
+expect( $settings === Heating_Schema_Management::sanitize_nightly_settings( array( 'failure_emails' => 'not-an-address' ) ), 'An invalid address must keep the old settings.' );
+
+Heating_Schema_Management::maybe_schedule_nightly_sync();
+expect( '2027-01-01 23:45' === wp_date( 'Y-m-d H:i', $GLOBALS['scheduled'][ $hook ] ), 'The sync must be scheduled at 23:45 local time.' );
+
+// Zone A can be written; zone B has no closed temperature.
+Heating_Schema_Management::run_nightly_sync();
+$encode = static function ( $points ) {
+	$program = '';
+	foreach ( $points as $point ) {
+		foreach ( $point as $value ) {
+			$program .= chr( $value + 48 );
+		}
+	}
+	return str_pad( $program, 24, '0' );
+};
+// Saturday 2 January: overnight slot until 00:45, 09:30–11:45 and pre-heating for Sunday at 23:40.
+$expected = $encode( array( array( 0, 0, 20, 0 ), array( 0, 45, 12, 0 ), array( 9, 30, 20, 0 ), array( 11, 45, 12, 0 ), array( 23, 40, 20, 0 ) ) );
+expect( array( array( 'A05', $expected ) ) === $GLOBALS['writes'], 'Only tomorrow of the complete zone must be written.' );
+$mail = $GLOBALS['mails'][0];
+expect( array( 'c@example.com' ) === $mail['to'] && false !== strpos( $mail['subject'], 'failed' ) && false !== strpos( $mail['message'], 'Temperatures not set.' ), 'A skipped zone must be reported to the failure addresses.' );
+
+$GLOBALS['options']['heating_schema_defaults']['closed_temperatures'][ $account ][ $device_key ]['B'] = '12.0';
+Heating_Schema_Management::run_nightly_sync();
+expect( array( 'a@example.com', 'b@example.com' ) === $GLOBALS['mails'][1]['to'] && false !== strpos( $GLOBALS['mails'][1]['subject'], 'succeeded' ) && $GLOBALS['options']['heating_schema_last_sync']['success'], 'A complete sync must report success to the success addresses.' );
+
+$GLOBALS['return_code'] = '1';
+Heating_Schema_Management::run_nightly_sync();
+expect( false !== strpos( $GLOBALS['mails'][2]['message'], 'rejected' ), 'A rejected write must be reported.' );
+$GLOBALS['return_code'] = '0';
+
+$GLOBALS['options']['heating_schema_nightly_sync']['success_emails'] = '';
+Heating_Schema_Management::run_nightly_sync();
+expect( 3 === count( $GLOBALS['mails'] ), 'An empty success field must send no success email.' );
+
+// Four openings need nine points, so the shortest gaps are bridged.
+$GLOBALS['options']['heating_schema_default_slots'][ $account ] = array();
+foreach ( array( array( '08:00', '09:00' ), array( '10:00', '11:00' ), array( '15:00', '16:00' ), array( '20:00', '21:00' ) ) as $index => $times ) {
+	$GLOBALS['options']['heating_schema_default_slots'][ $account ][ $index ] = array( 'day' => '5', 'start' => $times[0], 'end' => $times[1], 'zone' => $device_key . ':A' );
+}
+$GLOBALS['writes'] = array();
+Heating_Schema_Management::run_nightly_sync();
+$expected = $encode( array( array( 0, 0, 12, 0 ), array( 7, 30, 20, 0 ), array( 15, 45, 12, 0 ), array( 19, 30, 20, 0 ), array( 20, 45, 12, 0 ) ) );
+expect( array( 'A05', $expected ) === $GLOBALS['writes'][0], 'More than six points must bridge the shortest gaps.' );
+
+// Manual sync works with the nightly sync off.
+$GLOBALS['options']['heating_schema_nightly_sync']['enabled'] = false;
+$sync_now = static function ( $day ) {
+	$_POST['day']      = $day;
+	$GLOBALS['writes'] = array();
+	try {
+		Heating_Schema_Management::sync_now();
+	} catch ( RuntimeException $redirect ) {
+		return array_column( $GLOBALS['writes'], 0 );
+	}
+};
+expect( in_array( 'A04', $sync_now( 'today' ), true ), 'Sync today must write today\'s programme.' );
+expect( 'heating_schema_sync_now' === $GLOBALS['nonce_checked'], 'Manual sync must verify the nonce.' );
+expect( in_array( 'A05', $sync_now( 'tomorrow' ), true ), 'Sync tomorrow must write tomorrow\'s programme.' );
+expect( array() === $sync_now( 'yesterday' ), 'An unknown day must not write.' );
+$GLOBALS['forbidden'] = true;
+try {
+	$sync_now( 'today' );
+	expect( false, 'Users without permission must be refused.' );
+} catch ( LogicException $refused ) {
+	expect( array() === $GLOBALS['writes'], 'Refused users must not write.' );
+}
+$GLOBALS['forbidden']                                         = false;
+$GLOBALS['options']['heating_schema_nightly_sync']['enabled'] = true;
+
+$GLOBALS['wpdb']->last_error = 'broken';
+expect( array() === $GLOBALS['writes'], 'Nothing may be written when the booking system cannot be read.' );
 
 echo "Sync preview checks passed.\n";

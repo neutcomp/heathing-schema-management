@@ -22,6 +22,9 @@ final class Heating_Schema_Management {
 	const SLOTS_PAGE_SLUG    = 'heating-schema-default-slots';
 	const SETTINGS_PAGE_SLUG = 'heating-schema-settings';
 	const SYNC_PAGE_SLUG     = 'heating-schema-sync';
+	const NIGHTLY_OPTION     = 'heating_schema_nightly_sync';
+	const NIGHTLY_HOOK       = 'heating_schema_nightly_sync_run';
+	const LAST_SYNC_OPTION   = 'heating_schema_last_sync';
 	const TEST_ACTION        = 'heating_schema_test_connection';
 	const SCHEMA_ACTION      = 'heating_schema_refresh_schema';
 	const AUTO_LOAD_ACTION   = 'heating_schema_load_schema';
@@ -32,6 +35,7 @@ final class Heating_Schema_Management {
 	const DEFAULTS_OPTION    = 'heating_schema_defaults';
 	const SLOTS_OPTION       = 'heating_schema_default_slots';
 	const SLOTS_ACTION       = 'heating_schema_save_default_slot';
+	const SYNC_ACTION        = 'heating_schema_sync_now';
 	const API_HOST           = 'https://sal-emea-p01-api.arrayent.com';
 
 	public static function init() {
@@ -46,6 +50,256 @@ final class Heating_Schema_Management {
 		add_action( 'admin_post_' . self::UPDATE_ACTION, array( __CLASS__, 'update_zone_schedule' ) );
 		add_action( 'admin_post_' . self::RENAME_ZONE_ACTION, array( __CLASS__, 'rename_zone' ) );
 		add_action( 'admin_post_' . self::SLOTS_ACTION, array( __CLASS__, 'save_default_slot' ) );
+		add_action( 'admin_post_' . self::SYNC_ACTION, array( __CLASS__, 'sync_now' ) );
+		add_action( 'init', array( __CLASS__, 'maybe_schedule_nightly_sync' ) );
+		add_action( self::NIGHTLY_HOOK, array( __CLASS__, 'run_nightly_sync' ) );
+	}
+
+	public static function deactivate() {
+		wp_clear_scheduled_hook( self::NIGHTLY_HOOK );
+	}
+
+	private static function get_nightly_settings() {
+		$settings = get_option( self::NIGHTLY_OPTION, array() );
+		return array(
+			'enabled'        => is_array( $settings ) && ! empty( $settings['enabled'] ),
+			'success_emails' => is_array( $settings ) && isset( $settings['success_emails'] ) ? (string) $settings['success_emails'] : '',
+			'failure_emails' => is_array( $settings ) && isset( $settings['failure_emails'] ) ? (string) $settings['failure_emails'] : '',
+		);
+	}
+
+	private static function split_emails( $emails ) {
+		return array_values( array_filter( array_map( 'trim', explode( ';', $emails ) ), 'strlen' ) );
+	}
+
+	public static function sanitize_nightly_settings( $input ) {
+		$input  = is_array( $input ) ? $input : array();
+		$result = array( 'enabled' => ! empty( $input['enabled'] ) );
+		foreach ( array( 'success_emails', 'failure_emails' ) as $key ) {
+			$emails = self::split_emails( isset( $input[ $key ] ) && is_string( $input[ $key ] ) ? sanitize_text_field( $input[ $key ] ) : '' );
+			foreach ( $emails as $email ) {
+				if ( ! is_email( $email ) ) {
+					add_settings_error( self::NIGHTLY_OPTION, 'invalid_email', __( 'The nightly sync settings were not saved. Enter valid email addresses, separated by a semicolon (;).', 'heating-schema-management' ) );
+					return self::get_nightly_settings();
+				}
+			}
+			$result[ $key ] = implode( '; ', $emails );
+		}
+		return $result;
+	}
+
+	public static function render_nightly_enabled_field() {
+		$settings = self::get_nightly_settings();
+		?>
+<label>
+    <input type="checkbox" name="<?php echo esc_attr( self::NIGHTLY_OPTION ); ?>[enabled]" value="1" <?php checked( $settings['enabled'] ); ?>>
+    <?php esc_html_e( 'Every night at 23:45, write the values for the next day to the thermostat', 'heating-schema-management' ); ?>
+</label>
+<p class="description"><?php esc_html_e( 'This replaces the programme of that weekday for every zone, including manual changes. Check the preview on the Sync page first.', 'heating-schema-management' ); ?></p>
+		<?php
+	}
+
+	public static function render_nightly_emails_field( $args ) {
+		$settings = self::get_nightly_settings();
+		?>
+<input type="text" class="regular-text" name="<?php echo esc_attr( self::NIGHTLY_OPTION . '[' . $args['key'] . ']' ); ?>" value="<?php echo esc_attr( $settings[ $args['key'] ] ); ?>">
+<p class="description"><?php esc_html_e( 'Separate multiple email addresses with a semicolon (;). Leave empty to send no email.', 'heating-schema-management' ); ?></p>
+		<?php
+	}
+
+	private static function next_nightly_sync_time() {
+		$now  = current_datetime();
+		$next = $now->setTime( 23, 45, 0 );
+		if ( $next <= $now ) {
+			$next = $next->modify( '+1 day' );
+		}
+		return $next->getTimestamp();
+	}
+
+	// Single events are rescheduled each time, so 23:45 stays correct across daylight saving changes.
+	public static function maybe_schedule_nightly_sync() {
+		$settings  = self::get_nightly_settings();
+		$scheduled = wp_next_scheduled( self::NIGHTLY_HOOK );
+		if ( $settings['enabled'] && ! $scheduled ) {
+			wp_schedule_single_event( self::next_nightly_sync_time(), self::NIGHTLY_HOOK );
+		} elseif ( ! $settings['enabled'] && $scheduled ) {
+			wp_clear_scheduled_hook( self::NIGHTLY_HOOK );
+		}
+	}
+
+	public static function run_nightly_sync() {
+		$settings = self::get_nightly_settings();
+		if ( ! $settings['enabled'] ) {
+			return;
+		}
+		self::maybe_schedule_nightly_sync();
+
+		// WP-Cron can run late. Twelve hours ahead still targets the intended day after midnight.
+		self::run_sync( current_datetime()->modify( '+12 hours' )->setTime( 0, 0, 0 ) );
+	}
+
+	public static function sync_now() {
+		if ( ! current_user_can( self::SCHEMA_CAPABILITY ) ) {
+			wp_die( esc_html__( 'You are not allowed to update heating schedules.', 'heating-schema-management' ) );
+		}
+		check_admin_referer( self::SYNC_ACTION );
+
+		$day = isset( $_POST['day'] ) ? wp_unslash( $_POST['day'] ) : '';
+		if ( in_array( $day, array( 'today', 'tomorrow' ), true ) ) {
+			$date = current_datetime()->setTime( 0, 0, 0 );
+			self::run_sync( 'today' === $day ? $date : $date->modify( '+1 day' ) );
+		}
+		wp_safe_redirect( admin_url( 'admin.php?page=' . self::SYNC_PAGE_SLUG ) );
+		exit;
+	}
+
+	private static function run_sync( $date ) {
+		$settings = self::get_nightly_settings();
+		$result   = self::sync_day( $date );
+
+		$emails = self::split_emails( $settings[ $result['success'] ? 'success_emails' : 'failure_emails' ] );
+		if ( ! empty( $emails ) ) {
+			$subject = $result['success']
+				/* translators: %s is a date. */
+				? __( 'Heating sync for %s succeeded', 'heating-schema-management' )
+				/* translators: %s is a date. */
+				: __( 'Heating sync for %s failed', 'heating-schema-management' );
+			if ( ! wp_mail( $emails, sprintf( $subject, $date->format( 'd-m-Y' ) ), implode( "\n", $result['lines'] ) ) ) {
+				$result['lines'][] = __( 'The result email could not be sent.', 'heating-schema-management' );
+			}
+		}
+
+		update_option(
+			self::LAST_SYNC_OPTION,
+			array(
+				'ran_at'  => current_datetime()->format( 'd-m-Y H:i' ),
+				'date'    => $date->format( 'd-m-Y' ),
+				'success' => $result['success'],
+				'lines'   => $result['lines'],
+			),
+			false
+		);
+	}
+
+	private static function sync_day( $date ) {
+		$fail      = static function ( $message ) {
+			return array( 'success' => false, 'lines' => array( $message ) );
+		};
+		$account   = self::zone_names_account_key();
+		$all_slots = get_option( self::SLOTS_OPTION, array() );
+		if ( ! is_array( $all_slots ) || ( isset( $all_slots[ $account ] ) && ! is_array( $all_slots[ $account ] ) ) ) {
+			return $fail( __( 'Could not read the saved time slots.', 'heating-schema-management' ) );
+		}
+		$bookings = self::get_booking_openings( $date );
+		if ( is_wp_error( $bookings ) ) {
+			return $fail( $bookings->get_error_message() );
+		}
+		$schema = self::retrieve_schema();
+		if ( is_wp_error( $schema ) ) {
+			return $fail( $schema->get_error_message() );
+		}
+		$auth = self::authenticate( self::get_credentials() );
+		if ( is_wp_error( $auth ) ) {
+			return $fail( $auth->get_error_message() );
+		}
+
+		$defaults = get_option( self::DEFAULTS_OPTION, array() );
+		$defaults = is_array( $defaults ) ? $defaults : array();
+		$slots    = isset( $all_slots[ $account ] ) ? $all_slots[ $account ] : array();
+		$weekday  = (int) $date->format( 'N' ) - 1;
+		$success  = true;
+		$lines    = array();
+		if ( ! self::is_booking_integration_enabled() ) {
+			$lines[] = __( 'The booking integration is not active, so booking system slots are not included.', 'heating-schema-management' );
+		}
+
+		$zones = self::get_sync_zones( $schema, $defaults, $account );
+		foreach ( $zones as $zone ) {
+			$attribute = $zone['prefix'] . sprintf( '%02d', $weekday );
+			$error     = null;
+			$points    = array();
+			$bridged   = 0;
+			if ( 2 !== count( $zone['temperatures'] ) ) {
+				$error = __( 'Temperatures not set.', 'heating-schema-management' );
+			} elseif ( ! in_array( $attribute, array_column( $zone['days'], 'attribute' ), true ) ) {
+				$error = __( 'The thermostat has no programme for this day.', 'heating-schema-management' );
+			} else {
+				$openings = array_merge( self::get_default_slot_openings( $slots, $zone['slot_key'], $weekday ), $bookings );
+				$points   = self::build_heating_points( $openings, isset( $defaults['before_start'] ) ? (int) $defaults['before_start'] : 0, isset( $defaults['before_end'] ) ? (int) $defaults['before_end'] : 0, $zone['temperatures'][0], $zone['temperatures'][1], $bridged );
+				$encoded  = self::encode_heating_program(
+					array_map(
+						static function ( $point ) {
+							return array( 'time' => $point['time'], 'temperature' => (int) round( (float) $point['temperature'] * 10 ) );
+						},
+						$points
+					)
+				);
+				// A point of 0° at 00:00 would end the programme, so verify it reads back unchanged.
+				if ( self::decode_heating_program( $encoded ) !== $points ) {
+					$error = __( 'These values cannot be stored on the thermostat.', 'heating-schema-management' );
+				} else {
+					$written = self::write_programs( $auth, $zone['device_id'], array( $attribute => $encoded ) );
+					$error   = is_wp_error( $written ) ? $written->get_error_message() : null;
+				}
+			}
+
+			if ( null !== $error ) {
+				$success = false;
+				$lines[] = $zone['name'] . ': ' . $error;
+				continue;
+			}
+			$values = array();
+			foreach ( $points as $point ) {
+				$values[] = $point['time'] . ' ' . $point['temperature'] . '°';
+			}
+			$lines[] = $zone['name'] . ': ' . implode( ', ', $values ) . ( $bridged ? ' — ' . __( 'Short closed periods are heated through to fit six points.', 'heating-schema-management' ) : '' );
+		}
+		delete_transient( self::schema_cache_key() );
+
+		if ( empty( $zones ) ) {
+			return $fail( __( 'No heating zones are available for this account.', 'heating-schema-management' ) );
+		}
+		return array( 'success' => $success, 'lines' => $lines );
+	}
+
+	private static function get_sync_zones( $schema, $defaults, $account ) {
+		$zones = array();
+		foreach ( $schema['devices'] as $device ) {
+			$device_key = hash( 'sha256', $device['id'] );
+			foreach ( $device['zones'] as $zone ) {
+				$temperatures = array();
+				foreach ( array( 'temperatures', 'closed_temperatures' ) as $key ) {
+					if ( isset( $defaults[ $key ][ $account ][ $device_key ][ $zone['prefix'] ] ) ) {
+						$temperatures[] = $defaults[ $key ][ $account ][ $device_key ][ $zone['prefix'] ];
+					}
+				}
+				$zones[] = array(
+					'name'         => $device['name'] . ' — ' . self::get_zone_name( $device['id'], $zone['prefix'], $zone['name'] ),
+					'device_id'    => $device['id'],
+					'prefix'       => $zone['prefix'],
+					'days'         => $zone['days'],
+					'slot_key'     => $device_key . ':' . $zone['prefix'],
+					'temperatures' => $temperatures,
+				);
+			}
+		}
+		return $zones;
+	}
+
+	private static function render_nightly_status() {
+		$settings = self::get_nightly_settings();
+		$next     = $settings['enabled'] ? wp_next_scheduled( self::NIGHTLY_HOOK ) : false;
+		$last     = get_option( self::LAST_SYNC_OPTION, array() );
+		echo '<p><strong>' . esc_html( $next ? sprintf( /* translators: %s is a date and time. */ __( 'Next automatic sync: %s', 'heating-schema-management' ), wp_date( 'd-m-Y H:i', $next ) ) : __( 'The automatic nightly sync is off. Turn it on under Settings → Heating schema.', 'heating-schema-management' ) ) . '</strong></p>';
+		if ( ! is_array( $last ) || empty( $last['lines'] ) ) {
+			return;
+		}
+		$title = $last['success']
+			/* translators: 1: date that was synced, 2: date and time of the run. */
+			? __( 'Last sync for %1$s succeeded (%2$s).', 'heating-schema-management' )
+			/* translators: 1: date that was synced, 2: date and time of the run. */
+			: __( 'Last sync for %1$s failed (%2$s).', 'heating-schema-management' );
+		echo '<div class="notice inline ' . ( $last['success'] ? 'notice-success' : 'notice-error' ) . '"><p>' . esc_html( sprintf( $title, $last['date'], $last['ran_at'] ) ) . '<br>' . implode( '<br>', array_map( 'esc_html', $last['lines'] ) ) . '</p></div>';
 	}
 
 	public static function load_textdomain() {
@@ -275,6 +529,11 @@ final class Heating_Schema_Management {
 			array( 'sanitize_callback' => array( __CLASS__, 'sanitize_credentials' ) )
 		);
 		register_setting(
+			'heating_schema_settings',
+			self::NIGHTLY_OPTION,
+			array( 'sanitize_callback' => array( __CLASS__, 'sanitize_nightly_settings' ) )
+		);
+		register_setting(
 			'heating_schema_defaults',
 			self::DEFAULTS_OPTION,
 			array( 'sanitize_callback' => array( __CLASS__, 'sanitize_defaults' ) )
@@ -310,6 +569,35 @@ final class Heating_Schema_Management {
 			self::SETTINGS_PAGE_SLUG,
 			'heating_schema_account'
 		);
+
+		add_settings_section(
+			'heating_schema_nightly',
+			__( 'Nightly sync', 'heating-schema-management' ),
+			'__return_false',
+			self::SETTINGS_PAGE_SLUG
+		);
+		add_settings_field(
+			'heating_schema_nightly_enabled',
+			__( 'Automatic sync', 'heating-schema-management' ),
+			array( __CLASS__, 'render_nightly_enabled_field' ),
+			self::SETTINGS_PAGE_SLUG,
+			'heating_schema_nightly'
+		);
+		foreach (
+			array(
+				'success_emails' => __( 'Email successful syncs to', 'heating-schema-management' ),
+				'failure_emails' => __( 'Email failed syncs to', 'heating-schema-management' ),
+			) as $key => $label
+		) {
+			add_settings_field(
+				'heating_schema_nightly_' . $key,
+				$label,
+				array( __CLASS__, 'render_nightly_emails_field' ),
+				self::SETTINGS_PAGE_SLUG,
+				'heating_schema_nightly',
+				array( 'key' => $key )
+			);
+		}
 	}
 
 	public static function sanitize_defaults( $input ) {
@@ -509,7 +797,7 @@ final class Heating_Schema_Management {
 		}
 		$account_key = self::zone_names_account_key();
 		?>
-    <p><?php esc_html_e( 'These values are saved for future use and do not change heating schedules.', 'heating-schema-management' ); ?></p>
+    <p><?php esc_html_e( 'Saving here does not change the thermostat. These values are used by the Sync page and the automatic nightly sync.', 'heating-schema-management' ); ?></p>
     <form action="options.php" method="post">
         <?php settings_fields( 'heating_schema_defaults' ); ?>
         <table class="form-table" role="presentation">
@@ -705,7 +993,7 @@ final class Heating_Schema_Management {
 		?>
 <div class="wrap">
     <h1><?php esc_html_e( 'Default time slots', 'heating-schema-management' ); ?></h1>
-    <p><?php esc_html_e( 'Save weekly time slots for future use. They do not change the heating schedule or control the thermostat.', 'heating-schema-management' ); ?></p>
+    <p><?php esc_html_e( 'Saving a time slot does not change the thermostat. The time slots are used by the Sync page and the automatic nightly sync.', 'heating-schema-management' ); ?></p>
     <p><?php esc_html_e( 'An end time earlier than the start time means the slot ends the next day.', 'heating-schema-management' ); ?></p>
     <?php self::render_connection_notice(); ?>
     <?php if ( is_wp_error( $zones ) ) : ?>
@@ -866,10 +1154,17 @@ final class Heating_Schema_Management {
 <div class="wrap">
     <h1><?php esc_html_e( 'Sync', 'heating-schema-management' ); ?></h1>
     <?php if ( false === $selected ) : ?>
-        <p><?php echo esc_html( sprintf( /* translators: 1: first date, 2: last date. */ __( 'Preview for %1$s to %2$s, starting tomorrow. Nothing is sent to the thermostat.', 'heating-schema-management' ), $first->format( 'd-m-Y' ), $first->modify( '+6 days' )->format( 'd-m-Y' ) ) ); ?></p>
+        <p><?php echo esc_html( sprintf( /* translators: 1: first date, 2: last date. */ __( 'Preview for %1$s to %2$s, starting tomorrow. This preview does not change the thermostat.', 'heating-schema-management' ), $first->format( 'd-m-Y' ), $first->modify( '+6 days' )->format( 'd-m-Y' ) ) ); ?></p>
     <?php else : ?>
-        <p><?php echo esc_html( sprintf( /* translators: 1: weekday name, 2: date. */ __( 'Preview for %1$s %2$s. Nothing is sent to the thermostat.', 'heating-schema-management' ), $days[ $weekday ], $first->format( 'd-m-Y' ) ) ); ?></p>
+        <p><?php echo esc_html( sprintf( /* translators: 1: weekday name, 2: date. */ __( 'Preview for %1$s %2$s. This preview does not change the thermostat.', 'heating-schema-management' ), $days[ $weekday ], $first->format( 'd-m-Y' ) ) ); ?></p>
     <?php endif; ?>
+    <?php self::render_nightly_status(); ?>
+    <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" onsubmit="return confirm('<?php echo esc_js( __( 'This replaces the programme of that weekday for every zone, including manual changes. Continue?', 'heating-schema-management' ) ); ?>');">
+        <input type="hidden" name="action" value="<?php echo esc_attr( self::SYNC_ACTION ); ?>">
+        <?php wp_nonce_field( self::SYNC_ACTION ); ?>
+        <button type="submit" class="button button-primary" name="day" value="today"><?php esc_html_e( 'Sync today', 'heating-schema-management' ); ?></button>
+        <button type="submit" class="button" name="day" value="tomorrow"><?php esc_html_e( 'Sync tomorrow', 'heating-schema-management' ); ?></button>
+    </form>
     <p><?php echo esc_html( sprintf( /* translators: 1: minutes before opening, 2: minutes before closing. */ __( 'The club is open during default time slots and all slots planned in the booking system, booked or not. Heating switches to the open temperature %1$d minutes before opening and to the closed temperature %2$d minutes before closing.', 'heating-schema-management' ), $before_start, $before_end ) ); ?></p>
     <?php if ( ! self::is_booking_integration_enabled() ) : ?>
         <div class="notice notice-warning inline"><p><?php esc_html_e( 'The booking integration is not active, so booking system slots are not included.', 'heating-schema-management' ); ?></p></div>
@@ -879,31 +1174,13 @@ final class Heating_Schema_Management {
     <?php else : ?>
         <?php
 			$slots = isset( $all_slots[ $account ] ) ? $all_slots[ $account ] : array();
-			$zones = array();
-			foreach ( $schema['devices'] as $device ) {
-				$device_key = hash( 'sha256', $device['id'] );
-				foreach ( $device['zones'] as $zone ) {
-					$prefix       = $zone['prefix'];
-					$temperatures = array();
-					foreach ( array( 'temperatures', 'closed_temperatures' ) as $key ) {
-						if ( isset( $defaults[ $key ][ $account ][ $device_key ][ $prefix ] ) ) {
-							$temperatures[] = $defaults[ $key ][ $account ][ $device_key ][ $prefix ];
-						}
+			$zones = self::get_sync_zones( $schema, $defaults, $account );
+			foreach ( $zones as $index => $zone ) {
+				$zones[ $index ]['current'] = null;
+				foreach ( $zone['days'] as $day ) {
+					if ( $zone['prefix'] . sprintf( '%02d', $weekday ) === $day['attribute'] ) {
+						$zones[ $index ]['current'] = self::decode_heating_program( $day['value'] );
 					}
-
-					$current = null;
-					foreach ( $zone['days'] as $day ) {
-						if ( $prefix . sprintf( '%02d', $weekday ) === $day['attribute'] ) {
-							$current = self::decode_heating_program( $day['value'] );
-						}
-					}
-
-					$zones[] = array(
-						'name'         => $device['name'] . ' — ' . self::get_zone_name( $device['id'], $prefix, $zone['name'] ),
-						'slot_key'     => $device_key . ':' . $prefix,
-						'temperatures' => $temperatures,
-						'current'      => $current,
-					);
 				}
 			}
 			?>
@@ -954,10 +1231,11 @@ final class Heating_Schema_Management {
                             <?php if ( 2 !== count( $zone['temperatures'] ) ) : ?>
                                 <p><?php esc_html_e( 'Temperatures not set.', 'heating-schema-management' ); ?></p>
                             <?php else : ?>
-                                <?php $points = self::build_heating_points( $openings, $before_start, $before_end, $zone['temperatures'][0], $zone['temperatures'][1] ); ?>
+                                <?php $bridged = 0; ?>
+                                <?php $points = self::build_heating_points( $openings, $before_start, $before_end, $zone['temperatures'][0], $zone['temperatures'][1], $bridged ); ?>
                                 <?php self::render_sync_points( $points ); ?>
-                                <?php if ( count( $points ) > 6 ) : ?>
-                                    <p class="heating-schema-calendar-warning"><?php esc_html_e( 'The thermostat accepts at most six points per day, so these values do not fit.', 'heating-schema-management' ); ?></p>
+                                <?php if ( $bridged ) : ?>
+                                    <p class="heating-schema-calendar-warning"><?php esc_html_e( 'Short closed periods are heated through to fit six points.', 'heating-schema-management' ); ?></p>
                                 <?php endif; ?>
                             <?php endif; ?>
                             <?php self::render_sync_openings( $openings ); ?>
@@ -1094,7 +1372,7 @@ final class Heating_Schema_Management {
 		return $merged;
 	}
 
-	private static function build_heating_points( $openings, $before_start, $before_end, $open_temperature, $closed_temperature ) {
+	private static function build_heating_points( $openings, $before_start, $before_end, $open_temperature, $closed_temperature, &$bridged = 0 ) {
 		$intervals = array();
 		foreach ( $openings as $opening ) {
 			$intervals[] = array( $opening['from'], $opening['to'] );
@@ -1109,17 +1387,38 @@ final class Heating_Schema_Management {
 				$heating[] = array( $on, $off );
 			}
 		}
+		$heating = array_values(
+			array_filter(
+				self::merge_intervals( $heating ),
+				static function ( $interval ) {
+					return $interval[1] > 0 && $interval[0] < 1440;
+				}
+			)
+		);
 
-		$points = array( 0 => $closed_temperature );
-		foreach ( self::merge_intervals( $heating ) as $interval ) {
-			list( $on, $off ) = $interval;
-			if ( $off <= 0 || $on >= 1440 ) {
-				continue;
+		$bridged = 0;
+		while ( true ) {
+			$points = array( 0 => $closed_temperature );
+			foreach ( $heating as $interval ) {
+				list( $on, $off ) = $interval;
+				$points[ max( 0, $on ) ] = $open_temperature;
+				if ( $off < 1440 ) {
+					$points[ $off ] = $closed_temperature;
+				}
 			}
-			$points[ max( 0, $on ) ] = $open_temperature;
-			if ( $off < 1440 ) {
-				$points[ $off ] = $closed_temperature;
+			// The thermostat stores six points per day: stay warm through the shortest closed gap.
+			if ( count( $points ) <= 6 ) {
+				break;
 			}
+			$shortest = 1;
+			for ( $index = 2; $index < count( $heating ); $index++ ) {
+				if ( $heating[ $index ][0] - $heating[ $index - 1 ][1] < $heating[ $shortest ][0] - $heating[ $shortest - 1 ][1] ) {
+					$shortest = $index;
+				}
+			}
+			$heating[ $shortest - 1 ][1] = $heating[ $shortest ][1];
+			array_splice( $heating, $shortest, 1 );
+			++$bridged;
 		}
 
 		$result = array();
@@ -1584,53 +1883,10 @@ final class Heating_Schema_Management {
 			self::redirect_to_schema();
 		}
 
-		foreach ( array_chunk( $values, 3, true ) as $batch ) {
-			$request = array(
-				'userId'   => $auth['userId'],
-				'secToken' => $auth['securityToken'],
-				'devId'    => $device['id'],
-			);
-			$index   = 1;
-			foreach ( $batch as $attribute_name => $attribute_value ) {
-				$request[ 'name' . $index ]  = $attribute_name;
-				$request[ 'value' . $index ] = $attribute_value;
-				++$index;
-			}
-
-			$response = self::api_get( 'setMultiDeviceAttributes2', $request );
-			if ( is_wp_error( $response ) ) {
-				self::store_connection_result(
-					'error',
-					sprintf(
-						/* translators: %s is the error returned by the Heating API. */
-						__( 'The schedule update stopped: %s. Earlier batches may already have been applied; refresh the schema to check the device.', 'heating-schema-management' ),
-						$response->get_error_message()
-					)
-				);
-				self::redirect_to_schema();
-			}
-
-			$response_xml = self::parse_api_xml( $response, 'setMultiDeviceAttributes2Response' );
-			if ( is_wp_error( $response_xml ) ) {
-				self::store_connection_result(
-					'error',
-					sprintf(
-						/* translators: %s is the error returned by the Heating API. */
-						__( 'The schedule update response could not be verified: %s. Earlier batches may already have been applied; refresh the schema to check the device.', 'heating-schema-management' ),
-						$response_xml->get_error_message()
-					)
-				);
-				self::redirect_to_schema();
-			}
-
-			$return_code = self::xml_child_value( $response_xml, 'retCode' );
-			if ( ! ctype_digit( $return_code ) || '0' !== $return_code ) {
-				self::store_connection_result(
-					'error',
-					__( 'Heating system rejected a schedule update. Earlier batches may already have been applied; refresh the schema to check the device.', 'heating-schema-management' )
-				);
-				self::redirect_to_schema();
-			}
+		$written = self::write_programs( $auth, $device['id'], $values );
+		if ( is_wp_error( $written ) ) {
+			self::store_connection_result( 'error', $written->get_error_message() );
+			self::redirect_to_schema();
 		}
 
 		foreach ( $schema['devices'] as &$cached_device ) {
@@ -1784,6 +2040,52 @@ final class Heating_Schema_Management {
 		}
 
 		return wp_remote_retrieve_body( $response );
+	}
+
+	private static function write_programs( $auth, $device_id, $values ) {
+		foreach ( array_chunk( $values, 3, true ) as $batch ) {
+			$request = array(
+				'userId'   => $auth['userId'],
+				'secToken' => $auth['securityToken'],
+				'devId'    => $device_id,
+			);
+			$index   = 1;
+			foreach ( $batch as $attribute_name => $attribute_value ) {
+				$request[ 'name' . $index ]  = $attribute_name;
+				$request[ 'value' . $index ] = $attribute_value;
+				++$index;
+			}
+
+			$response = self::api_get( 'setMultiDeviceAttributes2', $request );
+			if ( is_wp_error( $response ) ) {
+				return new WP_Error(
+					'heating_update_failed',
+					sprintf(
+						/* translators: %s is the error returned by the Heating API. */
+						__( 'The schedule update stopped: %s. Earlier batches may already have been applied; refresh the schema to check the device.', 'heating-schema-management' ),
+						$response->get_error_message()
+					)
+				);
+			}
+
+			$response_xml = self::parse_api_xml( $response, 'setMultiDeviceAttributes2Response' );
+			if ( is_wp_error( $response_xml ) ) {
+				return new WP_Error(
+					'heating_update_unverified',
+					sprintf(
+						/* translators: %s is the error returned by the Heating API. */
+						__( 'The schedule update response could not be verified: %s. Earlier batches may already have been applied; refresh the schema to check the device.', 'heating-schema-management' ),
+						$response_xml->get_error_message()
+					)
+				);
+			}
+
+			$return_code = self::xml_child_value( $response_xml, 'retCode' );
+			if ( ! ctype_digit( $return_code ) || '0' !== $return_code ) {
+				return new WP_Error( 'heating_update_rejected', __( 'Heating system rejected a schedule update. Earlier batches may already have been applied; refresh the schema to check the device.', 'heating-schema-management' ) );
+			}
+		}
+		return true;
 	}
 
 	private static function validate_zone_programs( $programs, $zone ) {
@@ -2038,3 +2340,4 @@ final class Heating_Schema_Management {
 }
 
 Heating_Schema_Management::init();
+register_deactivation_hook( __FILE__, array( 'Heating_Schema_Management', 'deactivate' ) );

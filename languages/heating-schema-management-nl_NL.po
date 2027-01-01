@@ -27,8 +27,8 @@ msgstr "Schema"
 msgid "Default time slots"
 msgstr "Standaardtijdvakken"
 
-msgid "Save weekly time slots for future use. They do not change the heating schedule or control the thermostat."
-msgstr "Sla wekelijkse tijdvakken op voor toekomstig gebruik. Ze wijzigen het verwarmingsschema niet en sturen de thermostaat niet aan."
+msgid "Saving a time slot does not change the thermostat. The time slots are used by the Sync page and the automatic nightly sync."
+msgstr "Een tijdvak opslaan wijzigt de thermostaat niet. De tijdvakken worden gebruikt door de pagina Synchroniseren en de automatische nachtelijke synchronisatie."
 
 msgid "An end time earlier than the start time means the slot ends the next day."
 msgstr "Een eindtijd vóór de begintijd betekent dat het tijdvak de volgende dag eindigt."
@@ -143,8 +143,8 @@ msgstr "Account"
 msgid "Heating defaults"
 msgstr "Standaardwaarden verwarming"
 
-msgid "These values are saved for future use and do not change heating schedules."
-msgstr "Deze waarden worden opgeslagen voor toekomstig gebruik en wijzigen de verwarmingsschema's niet."
+msgid "Saving here does not change the thermostat. These values are used by the Sync page and the automatic nightly sync."
+msgstr "Hier opslaan wijzigt de thermostaat niet. Deze waarden worden gebruikt door de pagina Synchroniseren en de automatische nachtelijke synchronisatie."
 
 msgid "Time before start time (minutes)"
 msgstr "Tijd vóór de begintijd (minuten)"
@@ -529,8 +529,8 @@ msgstr ""
 msgid "Sync"
 msgstr "Synchroniseren"
 
-msgid "Preview for %1$s to %2$s, starting tomorrow. Nothing is sent to the thermostat."
-msgstr "Voorbeeld van %1$s tot en met %2$s, vanaf morgen. Er wordt niets naar de thermostaat verzonden."
+msgid "Preview for %1$s to %2$s, starting tomorrow. This preview does not change the thermostat."
+msgstr "Voorbeeld van %1$s tot en met %2$s, vanaf morgen. Dit voorbeeld wijzigt de thermostaat niet."
 
 msgid "The club is open during default time slots and all slots planned in the booking system, booked or not. Heating switches to the open temperature %1$d minutes before opening and to the closed temperature %2$d minutes before closing."
 msgstr "De club is open tijdens standaardtijdvakken en alle tijdvakken in het boekingssysteem, geboekt of niet. De verwarming schakelt %1$d minuten voor opening naar de temperatuur voor open en %2$d minuten voor sluiting naar de temperatuur voor gesloten."
@@ -544,8 +544,8 @@ msgstr "Huidige waarden (%s)"
 msgid "Temperatures not set."
 msgstr "Temperaturen niet ingesteld."
 
-msgid "Preview for %1$s %2$s. Nothing is sent to the thermostat."
-msgstr "Voorbeeld voor %1$s %2$s. Er wordt niets naar de thermostaat verzonden."
+msgid "Preview for %1$s %2$s. This preview does not change the thermostat."
+msgstr "Voorbeeld voor %1$s %2$s. Dit voorbeeld wijzigt de thermostaat niet."
 
 msgid "Show date"
 msgstr "Datum tonen"
@@ -565,8 +565,68 @@ msgstr "Het huidige programma voor deze dag kon niet worden gelezen."
 msgid "Set the default open and closed temperatures for this zone under Settings → Heating schema → Heating defaults."
 msgstr "Stel de standaardtemperaturen voor open en gesloten voor deze zone in onder Instellingen → Verwarmingsschema → Standaardwaarden."
 
-msgid "The thermostat accepts at most six points per day, so these values do not fit."
-msgstr "De thermostaat accepteert maximaal zes punten per dag, dus deze waarden passen niet."
+msgid "Short closed periods are heated through to fit six points."
+msgstr "Korte gesloten periodes worden doorverwarmd om binnen zes punten te passen."
+
+msgid "The nightly sync settings were not saved. Enter valid email addresses, separated by a semicolon (;)."
+msgstr "De instellingen voor de nachtelijke synchronisatie zijn niet opgeslagen. Vul geldige e-mailadressen in, gescheiden door een puntkomma (;)."
+
+msgid "Every night at 23:45, write the values for the next day to the thermostat"
+msgstr "Schrijf elke nacht om 23:45 de waarden voor de volgende dag naar de thermostaat"
+
+msgid "This replaces the programme of that weekday for every zone, including manual changes. Check the preview on the Sync page first."
+msgstr "Dit vervangt voor elke zone het programma van die weekdag, inclusief handmatige wijzigingen. Controleer eerst het voorbeeld op de pagina Synchroniseren."
+
+msgid "Separate multiple email addresses with a semicolon (;). Leave empty to send no email."
+msgstr "Scheid meerdere e-mailadressen met een puntkomma (;). Laat leeg om geen e-mail te sturen."
+
+msgid "Heating sync for %s succeeded"
+msgstr "Verwarmingssynchronisatie voor %s is gelukt"
+
+msgid "Heating sync for %s failed"
+msgstr "Verwarmingssynchronisatie voor %s is mislukt"
+
+msgid "The result email could not be sent."
+msgstr "De e-mail met het resultaat kon niet worden verzonden."
+
+msgid "The thermostat has no programme for this day."
+msgstr "De thermostaat heeft geen programma voor deze dag."
+
+msgid "These values cannot be stored on the thermostat."
+msgstr "Deze waarden kunnen niet op de thermostaat worden opgeslagen."
+
+msgid "Next automatic sync: %s"
+msgstr "Volgende automatische synchronisatie: %s"
+
+msgid "The automatic nightly sync is off. Turn it on under Settings → Heating schema."
+msgstr "De automatische nachtelijke synchronisatie staat uit. Zet deze aan onder Instellingen → Verwarmingsschema."
+
+msgid "Last sync for %1$s succeeded (%2$s)."
+msgstr "Laatste synchronisatie voor %1$s is gelukt (%2$s)."
+
+msgid "Last sync for %1$s failed (%2$s)."
+msgstr "Laatste synchronisatie voor %1$s is mislukt (%2$s)."
+
+msgid "Nightly sync"
+msgstr "Nachtelijke synchronisatie"
+
+msgid "Automatic sync"
+msgstr "Automatisch synchroniseren"
+
+msgid "Sync today"
+msgstr "Vandaag synchroniseren"
+
+msgid "Sync tomorrow"
+msgstr "Morgen synchroniseren"
+
+msgid "This replaces the programme of that weekday for every zone, including manual changes. Continue?"
+msgstr "Dit vervangt voor elke zone het programma van die weekdag, inclusief handmatige wijzigingen. Doorgaan?"
+
+msgid "Email successful syncs to"
+msgstr "Gelukte synchronisaties e-mailen naar"
+
+msgid "Email failed syncs to"
+msgstr "Mislukte synchronisaties e-mailen naar"
 
 msgid "No schedule points are set."
 msgstr "Er zijn geen schakelpunten ingesteld."

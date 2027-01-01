@@ -30,6 +30,7 @@ class WP_Error {
 }
 
 function add_action( $hook, $callback, $priority = 10, $accepted_args = 1 ) {}
+function register_deactivation_hook( $file, $callback ) {}
 function get_option( $name, $default = false ) {
 	return isset( $GLOBALS['options'][ $name ] ) ? $GLOBALS['options'][ $name ] : $default;
 }

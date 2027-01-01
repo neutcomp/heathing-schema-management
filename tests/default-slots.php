@@ -31,6 +31,7 @@ class Redirected extends Exception {}
 class Forbidden extends Exception {}
 
 function add_action( $hook, $callback, $priority = 10, $accepted_args = 1 ) {}
+function register_deactivation_hook( $file, $callback ) {}
 function get_option( $name, $default = false ) { return isset( $GLOBALS['options'][ $name ] ) ? $GLOBALS['options'][ $name ] : $default; }
 function update_option( $name, $value, $autoload = null ) {
 	if ( $GLOBALS['fail_update'] ) { return false; }
@@ -121,7 +122,7 @@ ob_start();
 Heating_Schema_Management::render_default_slots_page();
 $html = ob_get_clean();
 expect( false !== strpos( $html, 'House — Living room' ) && false !== strpos( $html, 'value="01:00"' ) && false !== strpos( $html, 'Delete time slot' ), 'The page must display saved slots and custom zone names.' );
-expect( false !== strpos( $html, 'do not change the heating schedule' ), 'The page must explain that slots do not control the thermostat.' );
+expect( false !== strpos( $html, 'Saving a time slot does not change the thermostat' ), 'The page must explain that saving slots does not control the thermostat.' );
 expect( false !== strpos( $html, '<h2>Add a time slot</h2>' ) && false !== strpos( $html, '<h2>Saved time slots</h2>' ) && strpos( $html, '<h2>Add a time slot</h2>' ) < strpos( $html, '<h2>Saved time slots</h2>' ), 'The add form must appear above the saved slots.' );
 
 $GLOBALS['fail_update'] = true;

@@ -19,19 +19,35 @@ When another user has the schema page open, a notice appears recommending that y
 
 The **Heating defaults** tab under **Settings → Heating schema management** saves the time before the start and end in minutes, and optional default open and closed temperatures for each available zone. Existing default temperatures are treated as open temperatures. Times default to zero; temperatures may be left blank and use the thermostat's configured unit. Zone temperatures are stored separately per account and device. The tab loads the current zones from the heating system when the schema cache has expired.
 
-These settings are stored for future use and do not yet affect schedules or heating.
+Saving these settings does not change the thermostat. They are used by the Sync page and the nightly sync.
 
 ## Default time slots
 
-Under **Heating schema → Default time slots**, Editors and administrators can add, edit, or delete recurring weekly slots by day, start time, end time, and zone. An end time earlier than the start time means the slot ends the next day. Slots are stored separately per heating account and device. They are saved for future use only: they do not change the device schedule or control heating.
+Under **Heating schema → Default time slots**, Editors and administrators can add, edit, or delete recurring weekly slots by day, start time, end time, and zone. An end time earlier than the start time means the slot ends the next day. Slots are stored separately per heating account and device. Saving a slot does not change the thermostat; the slots are used by the Sync page and the nightly sync.
 
 ## Sync preview
 
-**Heating schema → Sync** shows, for each zone, the programme currently on the thermostat for tomorrow's weekday. Below it, a calendar for the seven days starting tomorrow shows per day the values each zone should get. It is a preview only and sends nothing to the thermostat. Select a date above the calendar to view a single day instead; the current programme then follows that date's weekday.
+**Heating schema → Sync** shows, for each zone, the programme currently on the thermostat for tomorrow's weekday. Below it, a calendar for the seven days starting tomorrow shows per day the values each zone should get. It is a preview only and does not change the thermostat. Select a date above the calendar to view a single day instead; the current programme then follows that date's weekday.
 
 - The club is open during the default time slots of that zone and during every slot planned in Simple Booking System, booked or not (these apply to all zones, and only when the booking integration is enabled).
 - Heating switches to the default open temperature the configured minutes before opening, and to the default closed temperature the configured minutes before closing. Overlapping or back-to-back openings are combined first.
-- Both temperatures must be set for a zone. A warning appears when the result needs more than the six points per day the thermostat accepts.
+- Both temperatures must be set for a zone. The thermostat accepts six points per day; when more are needed, the shortest closed periods are heated through and a note is shown.
+
+## Nightly sync
+
+Use **Sync today** or **Sync tomorrow** on the Sync page to write a day's values immediately, for example after a late booking. These buttons work even when the automatic sync is off; they replace the same programmes, send the same emails and update the last result.
+
+Enable **Automatic sync** under **Settings → Heating schema management** (off by default) to write the next day's values to the thermostat every night at 23:45. It replaces the programme of that weekday for every zone, including manual changes; other weekdays are not touched. A zone without both temperatures is skipped and reported as failed.
+
+The result of every run is shown on the Sync page. Enter addresses in **Email successful syncs to** and **Email failed syncs to** to receive it by email (separate multiple addresses with `;`). An empty field sends no email for that result.
+
+WordPress cron only runs when the site is visited, so add a server cron job to run it on time, for example:
+
+```
+*/15 * * * * curl -s "https://example.com/wp-cron.php?doing_wp_cron" >/dev/null
+```
+
+With this interval the sync runs between 23:45 and 00:00. Set the WordPress timezone to the club's city (for example **Amsterdam**), not a fixed UTC offset.
 
 ## Simple Booking System integration
 
