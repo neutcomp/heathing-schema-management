@@ -21,6 +21,10 @@ The **Heating defaults** tab under **Settings → Heating schema management** sa
 
 These settings are stored for future use and do not yet affect schedules or heating.
 
+## Default time slots
+
+Under **Heating schema → Default time slots**, Editors and administrators can add, edit, or delete recurring weekly slots by day, start time, end time, and zone. An end time earlier than the start time means the slot ends the next day. Slots are stored separately per heating account and device. They are saved for future use only: they do not change the device schedule or control heating.
+
 ## Simple Booking System integration
 
 When [Simple Booking System](../simple-booking-system/) is installed, use the **Booking integration** checkbox on **Settings → Heating schema management** (`page=heating-schema-settings`) to enable or disable the integration. On the schema page, a heating period is highlighted red when a booked appointment today or in the future falls during that period and the heating target is 14°C or lower. Hover over the highlighted period for an explanation. Open slots and past bookings are ignored.

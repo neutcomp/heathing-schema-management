@@ -19,6 +19,7 @@ final class Heating_Schema_Management {
 	const OPTION_NAME        = 'heating_schema_credentials';
 	const SCHEMA_CAPABILITY  = 'edit_pages';
 	const SCHEMA_PAGE_SLUG   = 'heating-schema-schema';
+	const SLOTS_PAGE_SLUG    = 'heating-schema-default-slots';
 	const SETTINGS_PAGE_SLUG = 'heating-schema-settings';
 	const TEST_ACTION        = 'heating_schema_test_connection';
 	const SCHEMA_ACTION      = 'heating_schema_refresh_schema';
@@ -28,6 +29,8 @@ final class Heating_Schema_Management {
 	const RENAME_ZONE_ACTION = 'heating_schema_rename_zone';
 	const ZONE_NAMES_OPTION  = 'heating_schema_zone_names';
 	const DEFAULTS_OPTION    = 'heating_schema_defaults';
+	const SLOTS_OPTION       = 'heating_schema_default_slots';
+	const SLOTS_ACTION       = 'heating_schema_save_default_slot';
 	const API_HOST           = 'https://sal-emea-p01-api.arrayent.com';
 
 	public static function init() {
@@ -41,6 +44,7 @@ final class Heating_Schema_Management {
 		add_action( 'wp_ajax_' . self::PRESENCE_ACTION, array( __CLASS__, 'update_schema_presence' ) );
 		add_action( 'admin_post_' . self::UPDATE_ACTION, array( __CLASS__, 'update_zone_schedule' ) );
 		add_action( 'admin_post_' . self::RENAME_ZONE_ACTION, array( __CLASS__, 'rename_zone' ) );
+		add_action( 'admin_post_' . self::SLOTS_ACTION, array( __CLASS__, 'save_default_slot' ) );
 	}
 
 	public static function load_textdomain() {
@@ -71,6 +75,14 @@ final class Heating_Schema_Management {
 			self::SCHEMA_CAPABILITY,
 			self::SCHEMA_PAGE_SLUG,
 			array( __CLASS__, 'render_schema_page' )
+		);
+		add_submenu_page(
+			self::SCHEMA_PAGE_SLUG,
+			__( 'Default time slots', 'heating-schema-management' ),
+			__( 'Default time slots', 'heating-schema-management' ),
+			self::SCHEMA_CAPABILITY,
+			self::SLOTS_PAGE_SLUG,
+			array( __CLASS__, 'render_default_slots_page' )
 		);
 
 		add_options_page(
@@ -617,6 +629,166 @@ final class Heating_Schema_Management {
 		}
 
 		return $highlights;
+	}
+
+	private static function default_slot_days() {
+		return array(
+			__( 'Monday', 'heating-schema-management' ),
+			__( 'Tuesday', 'heating-schema-management' ),
+			__( 'Wednesday', 'heating-schema-management' ),
+			__( 'Thursday', 'heating-schema-management' ),
+			__( 'Friday', 'heating-schema-management' ),
+			__( 'Saturday', 'heating-schema-management' ),
+			__( 'Sunday', 'heating-schema-management' ),
+		);
+	}
+
+	private static function default_slot_zones() {
+		$schema = get_transient( self::schema_cache_key() );
+		if ( ! is_array( $schema ) || ! isset( $schema['devices'] ) || ! is_array( $schema['devices'] ) ) {
+			$schema = self::retrieve_schema();
+		}
+		if ( is_wp_error( $schema ) ) {
+			return $schema;
+		}
+		$zones = array();
+		foreach ( $schema['devices'] as $device ) {
+			foreach ( $device['zones'] as $zone ) {
+				$key = hash( 'sha256', $device['id'] ) . ':' . $zone['prefix'];
+				$zones[ $key ] = $device['name'] . ' — ' . self::get_zone_name( $device['id'], $zone['prefix'], $zone['name'] );
+			}
+		}
+		return $zones;
+	}
+
+	public static function render_default_slots_page() {
+		if ( ! current_user_can( self::SCHEMA_CAPABILITY ) ) {
+			return;
+		}
+		$all_slots = get_option( self::SLOTS_OPTION, array() );
+		$account   = self::zone_names_account_key();
+		if ( ! is_array( $all_slots ) || ( isset( $all_slots[ $account ] ) && ! is_array( $all_slots[ $account ] ) ) ) {
+			echo '<div class="wrap"><h1>' . esc_html__( 'Default time slots', 'heating-schema-management' ) . '</h1><div class="notice notice-error"><p>' . esc_html__( 'Could not read the saved time slots.', 'heating-schema-management' ) . '</p></div></div>';
+			return;
+		}
+		$slots     = isset( $all_slots[ $account ] ) ? $all_slots[ $account ] : array();
+		$zones     = self::default_slot_zones();
+		?>
+<div class="wrap">
+    <h1><?php esc_html_e( 'Default time slots', 'heating-schema-management' ); ?></h1>
+    <p><?php esc_html_e( 'Save weekly time slots for future use. They do not change the heating schedule or control the thermostat.', 'heating-schema-management' ); ?></p>
+    <p><?php esc_html_e( 'An end time earlier than the start time means the slot ends the next day.', 'heating-schema-management' ); ?></p>
+    <?php self::render_connection_notice(); ?>
+    <?php if ( is_wp_error( $zones ) ) : ?>
+        <div class="notice notice-error inline"><p><?php echo esc_html( $zones->get_error_message() ); ?></p></div>
+        <?php $zones = array(); ?>
+    <?php elseif ( empty( $zones ) ) : ?>
+        <p><?php esc_html_e( 'No heating zones are available for this account.', 'heating-schema-management' ); ?></p>
+    <?php endif; ?>
+    <h2><?php esc_html_e( 'Saved time slots', 'heating-schema-management' ); ?></h2>
+    <?php if ( empty( $slots ) ) : ?>
+        <p><?php esc_html_e( 'No default time slots have been saved.', 'heating-schema-management' ); ?></p>
+    <?php else : ?>
+        <?php foreach ( $slots as $id => $slot ) : ?>
+            <?php self::render_default_slot_form( $id, $slot, $zones ); ?>
+        <?php endforeach; ?>
+    <?php endif; ?>
+    <?php if ( ! empty( $zones ) ) : ?>
+        <h2><?php esc_html_e( 'Add a time slot', 'heating-schema-management' ); ?></h2>
+        <?php self::render_default_slot_form( '', array( 'day' => '0', 'start' => '', 'end' => '', 'zone' => '' ), $zones ); ?>
+    <?php endif; ?>
+</div>
+		<?php
+	}
+
+	private static function render_default_slot_form( $id, $slot, $zones ) {
+		$field_id = '' === $id ? 'new' : $id;
+		?>
+<form action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post">
+    <input type="hidden" name="action" value="<?php echo esc_attr( self::SLOTS_ACTION ); ?>">
+    <input type="hidden" name="slot_id" value="<?php echo esc_attr( $id ); ?>">
+    <?php wp_nonce_field( self::SLOTS_ACTION ); ?>
+    <p>
+        <label for="<?php echo esc_attr( 'slot-day-' . $field_id ); ?>"><?php esc_html_e( 'Day', 'heating-schema-management' ); ?></label>
+        <select id="<?php echo esc_attr( 'slot-day-' . $field_id ); ?>" name="day">
+            <?php foreach ( self::default_slot_days() as $index => $day ) : ?>
+                <option value="<?php echo esc_attr( $index ); ?>" <?php selected( (string) $slot['day'], (string) $index ); ?>><?php echo esc_html( $day ); ?></option>
+            <?php endforeach; ?>
+        </select>
+        <label for="<?php echo esc_attr( 'slot-start-' . $field_id ); ?>"><?php esc_html_e( 'Start time', 'heating-schema-management' ); ?></label>
+        <input id="<?php echo esc_attr( 'slot-start-' . $field_id ); ?>" type="time" name="start" required value="<?php echo esc_attr( $slot['start'] ); ?>">
+        <label for="<?php echo esc_attr( 'slot-end-' . $field_id ); ?>"><?php esc_html_e( 'End time', 'heating-schema-management' ); ?></label>
+        <input id="<?php echo esc_attr( 'slot-end-' . $field_id ); ?>" type="time" name="end" required value="<?php echo esc_attr( $slot['end'] ); ?>">
+        <label for="<?php echo esc_attr( 'slot-zone-' . $field_id ); ?>"><?php esc_html_e( 'Zone', 'heating-schema-management' ); ?></label>
+        <select id="<?php echo esc_attr( 'slot-zone-' . $field_id ); ?>" name="zone" required>
+            <option value=""><?php esc_html_e( 'Select a zone', 'heating-schema-management' ); ?></option>
+            <?php if ( '' !== $slot['zone'] && ! isset( $zones[ $slot['zone'] ] ) ) : ?>
+                <option value="<?php echo esc_attr( $slot['zone'] ); ?>" selected><?php esc_html_e( 'Previously selected zone is unavailable', 'heating-schema-management' ); ?></option>
+            <?php endif; ?>
+            <?php foreach ( $zones as $key => $name ) : ?>
+                <option value="<?php echo esc_attr( $key ); ?>" <?php selected( $slot['zone'], $key ); ?>><?php echo esc_html( $name ); ?></option>
+            <?php endforeach; ?>
+        </select>
+        <?php if ( ! empty( $zones ) ) : ?>
+            <button type="submit" class="button button-primary" name="operation" value="save"><?php echo esc_html( '' === $id ? __( 'Add time slot', 'heating-schema-management' ) : __( 'Save time slot', 'heating-schema-management' ) ); ?></button>
+        <?php endif; ?>
+        <?php if ( '' !== $id ) : ?>
+            <button type="submit" class="button" name="operation" value="delete" formnovalidate><?php esc_html_e( 'Delete time slot', 'heating-schema-management' ); ?></button>
+        <?php endif; ?>
+    </p>
+</form>
+		<?php
+	}
+
+	public static function save_default_slot() {
+		if ( ! current_user_can( self::SCHEMA_CAPABILITY ) ) {
+			wp_die( esc_html__( 'You are not allowed to manage default time slots.', 'heating-schema-management' ) );
+		}
+		check_admin_referer( self::SLOTS_ACTION );
+		$input = wp_unslash( $_POST );
+		$id = isset( $input['slot_id'] ) && is_string( $input['slot_id'] ) ? $input['slot_id'] : '';
+		$operation = isset( $input['operation'] ) && is_string( $input['operation'] ) ? $input['operation'] : '';
+		$all_slots = get_option( self::SLOTS_OPTION, array() );
+		$account = self::zone_names_account_key();
+		if ( ! is_array( $all_slots ) || ( isset( $all_slots[ $account ] ) && ! is_array( $all_slots[ $account ] ) ) ) {
+			self::default_slot_result( 'error', __( 'Could not read the saved time slots.', 'heating-schema-management' ) );
+		}
+		$slots = isset( $all_slots[ $account ] ) ? $all_slots[ $account ] : array();
+		if ( ! isset( $input['slot_id'] ) || ! is_string( $input['slot_id'] ) || ! in_array( $operation, array( 'save', 'delete' ), true ) || ( '' !== $id && ! isset( $slots[ $id ] ) ) || ( 'delete' === $operation && '' === $id ) ) {
+			self::default_slot_result( 'error', __( 'This time slot is no longer available. Reload the page and try again.', 'heating-schema-management' ) );
+		}
+
+		if ( 'delete' === $operation ) {
+			unset( $slots[ $id ] );
+		} else {
+			$zones = self::default_slot_zones();
+			if ( is_wp_error( $zones ) ) {
+				self::default_slot_result( 'error', $zones->get_error_message() );
+			}
+			$day = isset( $input['day'] ) && is_string( $input['day'] ) ? $input['day'] : '';
+			$start = isset( $input['start'] ) && is_string( $input['start'] ) ? $input['start'] : '';
+			$end = isset( $input['end'] ) && is_string( $input['end'] ) ? $input['end'] : '';
+			$zone = isset( $input['zone'] ) && is_string( $input['zone'] ) ? $input['zone'] : '';
+			if ( ! preg_match( '/^[0-6]$/D', $day ) || ! preg_match( '/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D', $start ) || ! preg_match( '/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D', $end ) || $start === $end || ! isset( $zones[ $zone ] ) ) {
+				self::default_slot_result( 'error', __( 'Select an available zone and day, and enter two different valid times.', 'heating-schema-management' ) );
+			}
+			if ( '' === $id ) {
+				$id = wp_generate_uuid4();
+			}
+			$slots[ $id ] = array( 'day' => $day, 'start' => $start, 'end' => $end, 'zone' => $zone );
+		}
+		$updated = $all_slots;
+		$updated[ $account ] = $slots;
+		if ( $updated !== $all_slots && ! update_option( self::SLOTS_OPTION, $updated, false ) ) {
+			self::default_slot_result( 'error', __( 'Could not save the default time slot. Please try again.', 'heating-schema-management' ) );
+		}
+		self::default_slot_result( 'success', 'delete' === $operation ? __( 'Default time slot deleted.', 'heating-schema-management' ) : __( 'Default time slot saved.', 'heating-schema-management' ) );
+	}
+
+	private static function default_slot_result( $type, $message ) {
+		self::store_connection_result( $type, $message );
+		wp_safe_redirect( admin_url( 'admin.php?page=' . self::SLOTS_PAGE_SLUG ) );
+		exit;
 	}
 
 	public static function render_schema_page() {

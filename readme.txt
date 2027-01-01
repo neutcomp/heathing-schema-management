@@ -24,6 +24,8 @@ When another user has the schema page open, a notice recommends coordinating bef
 
 The Heating defaults settings tab stores times before the start and end in minutes, plus optional default open and closed temperatures per account, device, and zone. Existing default temperatures are treated as open temperatures. Times default to zero and temperatures use the thermostat's configured unit. These settings are saved for future use and do not yet affect heating schedules.
 
+Under Heating schema > Default time slots, Editors and administrators can add, edit, or delete recurring weekly slots by day, start time, end time, and zone. An end time earlier than the start time means the slot ends the next day. Slots are stored per account and device for future use only; they do not change the device schedule or control heating.
+
 The connection uses the unofficial iT500 authentication flow implemented by pyit500. The API requires an MD5 password digest in the login request. This is compatibility behavior for that protocol, not a recommended password-storage method. TLS certificate verification remains enabled.
 
 The plugin stores credentials in the WordPress options database. Restrict administrator access and protect database backups accordingly. Only connect to accounts and devices you are authorized to use.

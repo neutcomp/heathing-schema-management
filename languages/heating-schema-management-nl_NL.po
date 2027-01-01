@@ -24,6 +24,72 @@ msgstr ""
 msgid "Schema"
 msgstr "Schema"
 
+msgid "Default time slots"
+msgstr "Standaardtijdvakken"
+
+msgid "Save weekly time slots for future use. They do not change the heating schedule or control the thermostat."
+msgstr "Sla wekelijkse tijdvakken op voor toekomstig gebruik. Ze wijzigen het verwarmingsschema niet en sturen de thermostaat niet aan."
+
+msgid "An end time earlier than the start time means the slot ends the next day."
+msgstr "Een eindtijd vóór de begintijd betekent dat het tijdvak de volgende dag eindigt."
+
+msgid "Saved time slots"
+msgstr "Opgeslagen tijdvakken"
+
+msgid "No default time slots have been saved."
+msgstr "Er zijn geen standaardtijdvakken opgeslagen."
+
+msgid "Add a time slot"
+msgstr "Een tijdvak toevoegen"
+
+msgid "Day"
+msgstr "Dag"
+
+msgid "Start time"
+msgstr "Begintijd"
+
+msgid "End time"
+msgstr "Eindtijd"
+
+msgid "Zone"
+msgstr "Zone"
+
+msgid "Select a zone"
+msgstr "Selecteer een zone"
+
+msgid "Previously selected zone is unavailable"
+msgstr "Eerder geselecteerde zone is niet beschikbaar"
+
+msgid "Add time slot"
+msgstr "Tijdvak toevoegen"
+
+msgid "Save time slot"
+msgstr "Tijdvak opslaan"
+
+msgid "Delete time slot"
+msgstr "Tijdvak verwijderen"
+
+msgid "You are not allowed to manage default time slots."
+msgstr "U mag geen standaardtijdvakken beheren."
+
+msgid "Could not read the saved time slots."
+msgstr "De opgeslagen tijdvakken konden niet worden gelezen."
+
+msgid "This time slot is no longer available. Reload the page and try again."
+msgstr "Dit tijdvak is niet meer beschikbaar. Vernieuw de pagina en probeer het opnieuw."
+
+msgid "Select an available zone and day, and enter two different valid times."
+msgstr "Selecteer een beschikbare zone en dag en vul twee verschillende geldige tijden in."
+
+msgid "Could not save the default time slot. Please try again."
+msgstr "Het standaardtijdvak kon niet worden opgeslagen. Probeer het opnieuw."
+
+msgid "Default time slot deleted."
+msgstr "Standaardtijdvak verwijderd."
+
+msgid "Default time slot saved."
+msgstr "Standaardtijdvak opgeslagen."
+
 msgid "Heating system account"
 msgstr "Heating system-account"
 
