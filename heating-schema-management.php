@@ -17,7 +17,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 final class Heating_Schema_Management {
 	const OPTION_NAME        = 'heating_schema_credentials';
-	const LEGACY_OPTION_NAME = 'salus_i500_credentials';
 	const SCHEMA_CAPABILITY  = 'edit_pages';
 	const SCHEMA_PAGE_SLUG   = 'heating-schema-schema';
 	const SETTINGS_PAGE_SLUG = 'heating-schema-settings';
@@ -28,11 +27,9 @@ final class Heating_Schema_Management {
 	const UPDATE_ACTION      = 'heating_schema_update_zone_schedule';
 	const RENAME_ZONE_ACTION = 'heating_schema_rename_zone';
 	const ZONE_NAMES_OPTION  = 'heating_schema_zone_names';
-	const LEGACY_ZONE_NAMES_OPTION = 'salus_i500_zone_names';
 	const API_HOST           = 'https://sal-emea-p01-api.arrayent.com';
 
 	public static function init() {
-		add_action( 'plugins_loaded', array( __CLASS__, 'migrate_legacy_options' ), 1 );
 		add_action( 'init', array( __CLASS__, 'load_textdomain' ) );
 		add_action( 'admin_menu', array( __CLASS__, 'add_settings_page' ) );
 		add_action( 'admin_init', array( __CLASS__, 'register_settings' ) );
@@ -43,24 +40,6 @@ final class Heating_Schema_Management {
 		add_action( 'wp_ajax_' . self::PRESENCE_ACTION, array( __CLASS__, 'update_schema_presence' ) );
 		add_action( 'admin_post_' . self::UPDATE_ACTION, array( __CLASS__, 'update_zone_schedule' ) );
 		add_action( 'admin_post_' . self::RENAME_ZONE_ACTION, array( __CLASS__, 'rename_zone' ) );
-	}
-
-	public static function migrate_legacy_options() {
-		$option_names = array(
-			self::OPTION_NAME       => self::LEGACY_OPTION_NAME,
-			self::ZONE_NAMES_OPTION => self::LEGACY_ZONE_NAMES_OPTION,
-		);
-
-		foreach ( $option_names as $option_name => $legacy_option_name ) {
-			if ( false !== get_option( $option_name, false ) ) {
-				continue;
-			}
-
-			$legacy_value = get_option( $legacy_option_name, false );
-			if ( false !== $legacy_value ) {
-				add_option( $option_name, $legacy_value, '', 'no' );
-			}
-		}
 	}
 
 	public static function load_textdomain() {

@@ -14,8 +14,6 @@ Manage Salus iT500 weekly heating programmes, configure account credentials, and
 
 Heating schema management adds a Heating schema > Schema admin screen and settings under Settings > Heating schema management. Enter your Salus account username and password, save them, and refresh the weekly programme values from your iT500.
 
-When upgrading from the previous plugin name, saved credentials, reminder settings, and custom zone names are migrated automatically.
-
 Users with the WordPress Editor role (Redacteur) can update heating schedules. Configuring account credentials and testing the connection remain administrator-only.
 
 The schema screen automatically retrieves programme values when no data is cached, and shows a loading indicator while retrieving them. Cached schema data is shown immediately. Select Refresh schema to fetch the latest data manually. Use Rename this zone below a zone heading to set a custom title, which is saved for that Salus account and device. Each heating zone opens directly in edit mode with its Monday-to-Sunday schedule ready to change. Submit the weekly programme one heating zone at a time. Temperatures are shown in the device's configured unit.
