@@ -529,8 +529,8 @@ msgstr ""
 msgid "Sync"
 msgstr "Synchroniseren"
 
-msgid "Preview for tomorrow, %1$s %2$s. Nothing is sent to the thermostat."
-msgstr "Voorbeeld voor morgen, %1$s %2$s. Er wordt niets naar de thermostaat verzonden."
+msgid "Preview for %1$s to %2$s, starting tomorrow. Nothing is sent to the thermostat."
+msgstr "Voorbeeld van %1$s tot en met %2$s, vanaf morgen. Er wordt niets naar de thermostaat verzonden."
 
 msgid "The club is open during default time slots and booked booking slots. Heating switches to the open temperature %1$d minutes before opening and to the closed temperature %2$d minutes before closing."
 msgstr "De club is open tijdens standaardtijdvakken en geboekte tijdvakken. De verwarming schakelt %1$d minuten voor opening naar de temperatuur voor open en %2$d minuten voor sluiting naar de temperatuur voor gesloten."
@@ -538,8 +538,11 @@ msgstr "De club is open tijdens standaardtijdvakken en geboekte tijdvakken. De v
 msgid "The booking integration is not active, so bookings are not included."
 msgstr "De boekingsintegratie is niet actief, dus boekingen zijn niet meegenomen."
 
-msgid "Current values"
-msgstr "Huidige waarden"
+msgid "Current values (%s)"
+msgstr "Huidige waarden (%s)"
+
+msgid "Temperatures not set."
+msgstr "Temperaturen niet ingesteld."
 
 msgid "New values"
 msgstr "Nieuwe waarden"

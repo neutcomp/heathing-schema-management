@@ -113,6 +113,17 @@ final class Heating_Schema_Management {
 			);
 			return;
 		}
+		// The submenu hook prefix is the translated parent menu title, so only match the end.
+		$sync_suffix = '_page_' . self::SYNC_PAGE_SLUG;
+		if ( substr( $hook_suffix, -strlen( $sync_suffix ) ) === $sync_suffix ) {
+			wp_register_style( 'heating-schema-sync', false, array(), '0.1.0' );
+			wp_enqueue_style( 'heating-schema-sync' );
+			wp_add_inline_style(
+				'heating-schema-sync',
+				'.heating-schema-calendar{display:grid;grid-template-columns:repeat(7,minmax(150px,1fr));gap:8px;overflow-x:auto;align-items:start}.heating-schema-calendar-day{background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:0 8px 8px}.heating-schema-calendar-day h3{margin:0 -8px;padding:8px;background:#f0f0f1;border-bottom:1px solid #c3c4c7;text-align:center}.heating-schema-calendar-day h3 span{font-weight:400;color:#50575e}.heating-schema-calendar-day h4{margin:12px 0 6px}.heating-schema-calendar-warning{color:#b32d2e}@media(max-width:782px){.heating-schema-calendar{grid-template-columns:1fr}}'
+			);
+			return;
+		}
 		if ( 'toplevel_page_' . self::SCHEMA_PAGE_SLUG !== $hook_suffix ) {
 			return;
 		}
@@ -822,13 +833,21 @@ final class Heating_Schema_Management {
 		$defaults  = get_option( self::DEFAULTS_OPTION, array() );
 		$defaults  = is_array( $defaults ) ? $defaults : array();
 		$schema    = self::retrieve_schema();
-		$bookings  = self::get_booking_openings( $tomorrow );
 
-		$error = null;
+		$error    = null;
+		$week     = array();
+		$bookings = array();
+		for ( $offset = 0; $offset < 7; $offset++ ) {
+			$week[ $offset ]     = $tomorrow->modify( "+{$offset} days" );
+			$bookings[ $offset ] = self::get_booking_openings( $week[ $offset ] );
+			if ( is_wp_error( $bookings[ $offset ] ) ) {
+				$error = $bookings[ $offset ]->get_error_message();
+				break;
+			}
+		}
+
 		if ( is_wp_error( $schema ) ) {
 			$error = $schema->get_error_message();
-		} elseif ( is_wp_error( $bookings ) ) {
-			$error = $bookings->get_error_message();
 		} elseif ( ! is_array( $all_slots ) || ( isset( $all_slots[ $account ] ) && ! is_array( $all_slots[ $account ] ) ) ) {
 			$error = __( 'Could not read the saved time slots.', 'heating-schema-management' );
 		}
@@ -838,7 +857,7 @@ final class Heating_Schema_Management {
 		?>
 <div class="wrap">
     <h1><?php esc_html_e( 'Sync', 'heating-schema-management' ); ?></h1>
-    <p><?php echo esc_html( sprintf( /* translators: 1: weekday name, 2: date. */ __( 'Preview for tomorrow, %1$s %2$s. Nothing is sent to the thermostat.', 'heating-schema-management' ), $days[ $weekday ], $tomorrow->format( 'd-m-Y' ) ) ); ?></p>
+    <p><?php echo esc_html( sprintf( /* translators: 1: first date, 2: last date. */ __( 'Preview for %1$s to %2$s, starting tomorrow. Nothing is sent to the thermostat.', 'heating-schema-management' ), $tomorrow->format( 'd-m-Y' ), $tomorrow->modify( '+6 days' )->format( 'd-m-Y' ) ) ); ?></p>
     <p><?php echo esc_html( sprintf( /* translators: 1: minutes before opening, 2: minutes before closing. */ __( 'The club is open during default time slots and booked booking slots. Heating switches to the open temperature %1$d minutes before opening and to the closed temperature %2$d minutes before closing.', 'heating-schema-management' ), $before_start, $before_end ) ); ?></p>
     <?php if ( ! self::is_booking_integration_enabled() ) : ?>
         <div class="notice notice-warning inline"><p><?php esc_html_e( 'The booking integration is not active, so bookings are not included.', 'heating-schema-management' ); ?></p></div>
@@ -847,14 +866,18 @@ final class Heating_Schema_Management {
         <div class="notice notice-error inline"><p><?php echo esc_html( $error ); ?></p></div>
     <?php else : ?>
         <?php
-			$slots     = isset( $all_slots[ $account ] ) ? $all_slots[ $account ] : array();
-			$has_zones = false;
+			$slots = isset( $all_slots[ $account ] ) ? $all_slots[ $account ] : array();
+			$zones = array();
 			foreach ( $schema['devices'] as $device ) {
 				$device_key = hash( 'sha256', $device['id'] );
 				foreach ( $device['zones'] as $zone ) {
-					$has_zones = true;
-					$prefix    = $zone['prefix'];
-					$openings  = array_merge( self::get_default_slot_openings( $slots, $device_key . ':' . $prefix, $weekday ), $bookings );
+					$prefix       = $zone['prefix'];
+					$temperatures = array();
+					foreach ( array( 'temperatures', 'closed_temperatures' ) as $key ) {
+						if ( isset( $defaults[ $key ][ $account ][ $device_key ][ $prefix ] ) ) {
+							$temperatures[] = $defaults[ $key ][ $account ][ $device_key ][ $prefix ];
+						}
+					}
 
 					$current = null;
 					foreach ( $zone['days'] as $day ) {
@@ -863,37 +886,56 @@ final class Heating_Schema_Management {
 						}
 					}
 
-					$temperatures = array();
-					foreach ( array( 'temperatures', 'closed_temperatures' ) as $key ) {
-						if ( isset( $defaults[ $key ][ $account ][ $device_key ][ $prefix ] ) ) {
-							$temperatures[] = $defaults[ $key ][ $account ][ $device_key ][ $prefix ];
-						}
-					}
-					?>
-        <h2><?php echo esc_html( $device['name'] . ' — ' . self::get_zone_name( $device['id'], $prefix, $zone['name'] ) ); ?></h2>
-        <h3><?php esc_html_e( 'Current values', 'heating-schema-management' ); ?></h3>
-        <?php if ( null === $current || is_wp_error( $current ) ) : ?>
-            <p><?php esc_html_e( 'The current programme for this day could not be read.', 'heating-schema-management' ); ?></p>
-        <?php else : ?>
-            <?php self::render_sync_points( $current ); ?>
-        <?php endif; ?>
-        <h3><?php esc_html_e( 'New values', 'heating-schema-management' ); ?></h3>
-        <?php if ( 2 !== count( $temperatures ) ) : ?>
-            <p><?php esc_html_e( 'Set the default open and closed temperatures for this zone under Settings → Heating schema → Heating defaults.', 'heating-schema-management' ); ?></p>
-        <?php else : ?>
-            <?php $points = self::build_heating_points( $openings, $before_start, $before_end, $temperatures[0], $temperatures[1] ); ?>
-            <?php self::render_sync_points( $points ); ?>
-            <?php if ( count( $points ) > 6 ) : ?>
-                <div class="notice notice-warning inline"><p><?php esc_html_e( 'The thermostat accepts at most six points per day, so these values do not fit.', 'heating-schema-management' ); ?></p></div>
-            <?php endif; ?>
-        <?php endif; ?>
-        <?php self::render_sync_openings( $openings ); ?>
-					<?php
+					$zones[] = array(
+						'name'         => $device['name'] . ' — ' . self::get_zone_name( $device['id'], $prefix, $zone['name'] ),
+						'slot_key'     => $device_key . ':' . $prefix,
+						'temperatures' => $temperatures,
+						'current'      => $current,
+					);
 				}
 			}
 			?>
-        <?php if ( ! $has_zones ) : ?>
+        <?php if ( empty( $zones ) ) : ?>
             <p><?php esc_html_e( 'No heating zones are available for this account.', 'heating-schema-management' ); ?></p>
+        <?php else : ?>
+            <h2><?php echo esc_html( sprintf( /* translators: %s is a weekday name. */ __( 'Current values (%s)', 'heating-schema-management' ), $days[ $weekday ] ) ); ?></h2>
+            <?php foreach ( $zones as $zone ) : ?>
+                <h3><?php echo esc_html( $zone['name'] ); ?></h3>
+                <?php if ( null === $zone['current'] || is_wp_error( $zone['current'] ) ) : ?>
+                    <p><?php esc_html_e( 'The current programme for this day could not be read.', 'heating-schema-management' ); ?></p>
+                <?php else : ?>
+                    <?php self::render_sync_points( $zone['current'] ); ?>
+                <?php endif; ?>
+            <?php endforeach; ?>
+
+            <h2><?php esc_html_e( 'New values', 'heating-schema-management' ); ?></h2>
+            <?php foreach ( $zones as $zone ) : ?>
+                <?php if ( 2 !== count( $zone['temperatures'] ) ) : ?>
+                    <div class="notice notice-warning inline"><p><?php echo esc_html( $zone['name'] . ': ' . __( 'Set the default open and closed temperatures for this zone under Settings → Heating schema → Heating defaults.', 'heating-schema-management' ) ); ?></p></div>
+                <?php endif; ?>
+            <?php endforeach; ?>
+            <div class="heating-schema-calendar">
+                <?php foreach ( $week as $offset => $date ) : ?>
+                    <?php $day_index = (int) $date->format( 'N' ) - 1; ?>
+                    <section class="heating-schema-calendar-day">
+                        <h3><?php echo esc_html( $days[ $day_index ] ); ?><br><span><?php echo esc_html( $date->format( 'd-m' ) ); ?></span></h3>
+                        <?php foreach ( $zones as $zone ) : ?>
+                            <?php $openings = array_merge( self::get_default_slot_openings( $slots, $zone['slot_key'], $day_index ), $bookings[ $offset ] ); ?>
+                            <h4><?php echo esc_html( $zone['name'] ); ?></h4>
+                            <?php if ( 2 !== count( $zone['temperatures'] ) ) : ?>
+                                <p><?php esc_html_e( 'Temperatures not set.', 'heating-schema-management' ); ?></p>
+                            <?php else : ?>
+                                <?php $points = self::build_heating_points( $openings, $before_start, $before_end, $zone['temperatures'][0], $zone['temperatures'][1] ); ?>
+                                <?php self::render_sync_points( $points ); ?>
+                                <?php if ( count( $points ) > 6 ) : ?>
+                                    <p class="heating-schema-calendar-warning"><?php esc_html_e( 'The thermostat accepts at most six points per day, so these values do not fit.', 'heating-schema-management' ); ?></p>
+                                <?php endif; ?>
+                            <?php endif; ?>
+                            <?php self::render_sync_openings( $openings ); ?>
+                        <?php endforeach; ?>
+                    </section>
+                <?php endforeach; ?>
+            </div>
         <?php endif; ?>
     <?php endif; ?>
 </div>

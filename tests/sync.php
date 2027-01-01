@@ -102,9 +102,13 @@ expect(
 	array( array( '00:00', '20.0' ), array( '00:45', '12.0' ), array( '09:30', '20.0' ), array( '14:45', '12.0' ), array( '23:40', '20.0' ) ) === $tables[1],
 	'New values must combine default slots and bookings and apply the offsets: ' . json_encode( $tables[1] )
 );
-expect( 2 === count( $tables ) && false !== strpos( $html, 'Set the default open and closed temperatures' ), 'A zone without both temperatures must not get a proposal.' );
+expect( 8 === count( $tables ) && false !== strpos( $html, 'Set the default open and closed temperatures' ), 'A zone without both temperatures must not get a proposal.' );
+expect( 7 === substr_count( $html, 'class="heating-schema-calendar-day"' ) && strpos( $html, '02-01' ) < strpos( $html, '08-01' ), 'The calendar must show seven days starting tomorrow.' );
+// Friday 8 January only has the overnight default slot, which belongs to that weekday.
+expect( array( array( '00:00', '12.0' ), array( '21:30', '20.0' ) ) === $tables[7], 'Each day must use its own default slots: ' . json_encode( $tables[7] ) );
 expect( false !== strpos( $html, '12:00–15:00 (booking)' ), 'Bookings must be shown in local time for every zone.' );
-expect( array( '2026-12-31 23:00:00', '2027-01-03 23:00:00' ) === $GLOBALS['wpdb']->arguments, 'Bookings must be queried by UTC boundaries.' );
+// The last query is for the seventh day.
+expect( array( '2027-01-06 23:00:00', '2027-01-09 23:00:00' ) === $GLOBALS['wpdb']->arguments, 'Bookings must be queried by UTC boundaries for each day.' );
 
 $GLOBALS['options']['heating_schema_credentials']['booking_integration'] = '0';
 $html = sync_page();
