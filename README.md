@@ -25,6 +25,14 @@ These settings are stored for future use and do not yet affect schedules or heat
 
 Under **Heating schema → Default time slots**, Editors and administrators can add, edit, or delete recurring weekly slots by day, start time, end time, and zone. An end time earlier than the start time means the slot ends the next day. Slots are stored separately per heating account and device. They are saved for future use only: they do not change the device schedule or control heating.
 
+## Sync preview
+
+**Heating schema → Sync** shows, for each zone, the programme currently on the thermostat for tomorrow's weekday and below it the values it should become. It is a preview only and sends nothing to the thermostat.
+
+- The club is open during the default time slots of that zone and during booked Simple Booking System slots (bookings apply to all zones, and only when the booking integration is enabled).
+- Heating switches to the default open temperature the configured minutes before opening, and to the default closed temperature the configured minutes before closing. Overlapping or back-to-back openings are combined first.
+- Both temperatures must be set for a zone. A warning appears when the result needs more than the six points per day the thermostat accepts.
+
 ## Simple Booking System integration
 
 When [Simple Booking System](../simple-booking-system/) is installed, use the **Booking integration** checkbox on **Settings → Heating schema management** (`page=heating-schema-settings`) to enable or disable the integration. On the schema page, a heating period is highlighted red when a booked appointment today or in the future falls during that period and the heating target is 14°C or lower. Hover over the highlighted period for an explanation. Open slots and past bookings are ignored.

@@ -525,3 +525,48 @@ msgid ""
 msgstr ""
 "Het aanwezigheidsverzoek voor de schemapagina kon niet worden geverifieerd. "
 "Laad de pagina opnieuw en probeer het opnieuw."
+
+msgid "Sync"
+msgstr "Synchroniseren"
+
+msgid "Preview for tomorrow, %1$s %2$s. Nothing is sent to the thermostat."
+msgstr "Voorbeeld voor morgen, %1$s %2$s. Er wordt niets naar de thermostaat verzonden."
+
+msgid "The club is open during default time slots and booked booking slots. Heating switches to the open temperature %1$d minutes before opening and to the closed temperature %2$d minutes before closing."
+msgstr "De club is open tijdens standaardtijdvakken en geboekte tijdvakken. De verwarming schakelt %1$d minuten voor opening naar de temperatuur voor open en %2$d minuten voor sluiting naar de temperatuur voor gesloten."
+
+msgid "The booking integration is not active, so bookings are not included."
+msgstr "De boekingsintegratie is niet actief, dus boekingen zijn niet meegenomen."
+
+msgid "Current values"
+msgstr "Huidige waarden"
+
+msgid "New values"
+msgstr "Nieuwe waarden"
+
+msgid "The current programme for this day could not be read."
+msgstr "Het huidige programma voor deze dag kon niet worden gelezen."
+
+msgid "Set the default open and closed temperatures for this zone under Settings → Heating schema → Heating defaults."
+msgstr "Stel de standaardtemperaturen voor open en gesloten voor deze zone in onder Instellingen → Verwarmingsschema → Standaardwaarden."
+
+msgid "The thermostat accepts at most six points per day, so these values do not fit."
+msgstr "De thermostaat accepteert maximaal zes punten per dag, dus deze waarden passen niet."
+
+msgid "No schedule points are set."
+msgstr "Er zijn geen schakelpunten ingesteld."
+
+msgid "booking"
+msgstr "boeking"
+
+msgid "default time slot"
+msgstr "standaardtijdvak"
+
+msgid "The club is closed all day."
+msgstr "De club is de hele dag gesloten."
+
+msgid "Open: %s"
+msgstr "Open: %s"
+
+msgid "Could not read the bookings."
+msgstr "Kan de boekingen niet lezen."

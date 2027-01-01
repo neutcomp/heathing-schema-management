@@ -21,6 +21,7 @@ final class Heating_Schema_Management {
 	const SCHEMA_PAGE_SLUG   = 'heating-schema-schema';
 	const SLOTS_PAGE_SLUG    = 'heating-schema-default-slots';
 	const SETTINGS_PAGE_SLUG = 'heating-schema-settings';
+	const SYNC_PAGE_SLUG     = 'heating-schema-sync';
 	const TEST_ACTION        = 'heating_schema_test_connection';
 	const SCHEMA_ACTION      = 'heating_schema_refresh_schema';
 	const AUTO_LOAD_ACTION   = 'heating_schema_load_schema';
@@ -83,6 +84,14 @@ final class Heating_Schema_Management {
 			self::SCHEMA_CAPABILITY,
 			self::SLOTS_PAGE_SLUG,
 			array( __CLASS__, 'render_default_slots_page' )
+		);
+		add_submenu_page(
+			self::SCHEMA_PAGE_SLUG,
+			__( 'Sync', 'heating-schema-management' ),
+			__( 'Sync', 'heating-schema-management' ),
+			self::SCHEMA_CAPABILITY,
+			self::SYNC_PAGE_SLUG,
+			array( __CLASS__, 'render_sync_page' )
 		);
 
 		add_options_page(
@@ -546,18 +555,18 @@ final class Heating_Schema_Management {
 		return class_exists( 'Simple_Booking_System' );
 	}
 
-	private static function get_enabled_bookings() {
-		if ( ! self::is_booking_plugin_active() ) {
-			return array();
-		}
-
+	private static function is_booking_integration_enabled() {
 		$options = get_option( self::OPTION_NAME, array() );
-		if ( ! is_array( $options ) ) {
-			return array();
-		}
-		$enabled = ! empty( $options['booking_integration'] )
-			|| ( ! isset( $options['booking_integration'] ) && ! empty( $options['reminder_integration'] ) );
-		if ( ! $enabled ) {
+		return self::is_booking_plugin_active()
+			&& is_array( $options )
+			&& (
+				! empty( $options['booking_integration'] )
+				|| ( ! isset( $options['booking_integration'] ) && ! empty( $options['reminder_integration'] ) )
+			);
+	}
+
+	private static function get_enabled_bookings() {
+		if ( ! self::is_booking_integration_enabled() ) {
 			return array();
 		}
 
@@ -798,6 +807,258 @@ final class Heating_Schema_Management {
 		self::store_connection_result( $type, $message );
 		wp_safe_redirect( admin_url( 'admin.php?page=' . self::SLOTS_PAGE_SLUG ) );
 		exit;
+	}
+
+	public static function render_sync_page() {
+		if ( ! current_user_can( self::SCHEMA_CAPABILITY ) ) {
+			return;
+		}
+
+		$tomorrow  = current_datetime()->setTime( 0, 0, 0 )->modify( '+1 day' );
+		$weekday   = (int) $tomorrow->format( 'N' ) - 1;
+		$days      = self::default_slot_days();
+		$account   = self::zone_names_account_key();
+		$all_slots = get_option( self::SLOTS_OPTION, array() );
+		$defaults  = get_option( self::DEFAULTS_OPTION, array() );
+		$defaults  = is_array( $defaults ) ? $defaults : array();
+		$schema    = self::retrieve_schema();
+		$bookings  = self::get_booking_openings( $tomorrow );
+
+		$error = null;
+		if ( is_wp_error( $schema ) ) {
+			$error = $schema->get_error_message();
+		} elseif ( is_wp_error( $bookings ) ) {
+			$error = $bookings->get_error_message();
+		} elseif ( ! is_array( $all_slots ) || ( isset( $all_slots[ $account ] ) && ! is_array( $all_slots[ $account ] ) ) ) {
+			$error = __( 'Could not read the saved time slots.', 'heating-schema-management' );
+		}
+
+		$before_start = isset( $defaults['before_start'] ) ? (int) $defaults['before_start'] : 0;
+		$before_end   = isset( $defaults['before_end'] ) ? (int) $defaults['before_end'] : 0;
+		?>
+<div class="wrap">
+    <h1><?php esc_html_e( 'Sync', 'heating-schema-management' ); ?></h1>
+    <p><?php echo esc_html( sprintf( /* translators: 1: weekday name, 2: date. */ __( 'Preview for tomorrow, %1$s %2$s. Nothing is sent to the thermostat.', 'heating-schema-management' ), $days[ $weekday ], $tomorrow->format( 'd-m-Y' ) ) ); ?></p>
+    <p><?php echo esc_html( sprintf( /* translators: 1: minutes before opening, 2: minutes before closing. */ __( 'The club is open during default time slots and booked booking slots. Heating switches to the open temperature %1$d minutes before opening and to the closed temperature %2$d minutes before closing.', 'heating-schema-management' ), $before_start, $before_end ) ); ?></p>
+    <?php if ( ! self::is_booking_integration_enabled() ) : ?>
+        <div class="notice notice-warning inline"><p><?php esc_html_e( 'The booking integration is not active, so bookings are not included.', 'heating-schema-management' ); ?></p></div>
+    <?php endif; ?>
+    <?php if ( null !== $error ) : ?>
+        <div class="notice notice-error inline"><p><?php echo esc_html( $error ); ?></p></div>
+    <?php else : ?>
+        <?php
+			$slots     = isset( $all_slots[ $account ] ) ? $all_slots[ $account ] : array();
+			$has_zones = false;
+			foreach ( $schema['devices'] as $device ) {
+				$device_key = hash( 'sha256', $device['id'] );
+				foreach ( $device['zones'] as $zone ) {
+					$has_zones = true;
+					$prefix    = $zone['prefix'];
+					$openings  = array_merge( self::get_default_slot_openings( $slots, $device_key . ':' . $prefix, $weekday ), $bookings );
+
+					$current = null;
+					foreach ( $zone['days'] as $day ) {
+						if ( $prefix . sprintf( '%02d', $weekday ) === $day['attribute'] ) {
+							$current = self::decode_heating_program( $day['value'] );
+						}
+					}
+
+					$temperatures = array();
+					foreach ( array( 'temperatures', 'closed_temperatures' ) as $key ) {
+						if ( isset( $defaults[ $key ][ $account ][ $device_key ][ $prefix ] ) ) {
+							$temperatures[] = $defaults[ $key ][ $account ][ $device_key ][ $prefix ];
+						}
+					}
+					?>
+        <h2><?php echo esc_html( $device['name'] . ' — ' . self::get_zone_name( $device['id'], $prefix, $zone['name'] ) ); ?></h2>
+        <h3><?php esc_html_e( 'Current values', 'heating-schema-management' ); ?></h3>
+        <?php if ( null === $current || is_wp_error( $current ) ) : ?>
+            <p><?php esc_html_e( 'The current programme for this day could not be read.', 'heating-schema-management' ); ?></p>
+        <?php else : ?>
+            <?php self::render_sync_points( $current ); ?>
+        <?php endif; ?>
+        <h3><?php esc_html_e( 'New values', 'heating-schema-management' ); ?></h3>
+        <?php if ( 2 !== count( $temperatures ) ) : ?>
+            <p><?php esc_html_e( 'Set the default open and closed temperatures for this zone under Settings → Heating schema → Heating defaults.', 'heating-schema-management' ); ?></p>
+        <?php else : ?>
+            <?php $points = self::build_heating_points( $openings, $before_start, $before_end, $temperatures[0], $temperatures[1] ); ?>
+            <?php self::render_sync_points( $points ); ?>
+            <?php if ( count( $points ) > 6 ) : ?>
+                <div class="notice notice-warning inline"><p><?php esc_html_e( 'The thermostat accepts at most six points per day, so these values do not fit.', 'heating-schema-management' ); ?></p></div>
+            <?php endif; ?>
+        <?php endif; ?>
+        <?php self::render_sync_openings( $openings ); ?>
+					<?php
+				}
+			}
+			?>
+        <?php if ( ! $has_zones ) : ?>
+            <p><?php esc_html_e( 'No heating zones are available for this account.', 'heating-schema-management' ); ?></p>
+        <?php endif; ?>
+    <?php endif; ?>
+</div>
+		<?php
+	}
+
+	private static function render_sync_points( $points ) {
+		if ( empty( $points ) ) {
+			echo '<p>' . esc_html__( 'No schedule points are set.', 'heating-schema-management' ) . '</p>';
+			return;
+		}
+		?>
+<table class="widefat striped" style="max-width:24rem">
+    <thead>
+        <tr>
+            <th scope="col"><?php esc_html_e( 'Time', 'heating-schema-management' ); ?></th>
+            <th scope="col"><?php esc_html_e( 'Temperature', 'heating-schema-management' ); ?></th>
+        </tr>
+    </thead>
+    <tbody>
+        <?php foreach ( $points as $point ) : ?>
+            <tr>
+                <td><?php echo esc_html( $point['time'] ); ?></td>
+                <td><?php echo esc_html( $point['temperature'] ); ?>&deg;</td>
+            </tr>
+        <?php endforeach; ?>
+    </tbody>
+</table>
+		<?php
+	}
+
+	private static function render_sync_openings( $openings ) {
+		$labels = array();
+		foreach ( $openings as $opening ) {
+			if ( $opening['from'] >= 1440 || $opening['to'] <= 0 ) {
+				continue;
+			}
+			$labels[] = self::format_minutes( $opening['from'] ) . '–' . self::format_minutes( $opening['to'] ) . ' (' . ( 'booking' === $opening['source'] ? __( 'booking', 'heating-schema-management' ) : __( 'default time slot', 'heating-schema-management' ) ) . ')';
+		}
+		echo '<p class="description">' . esc_html( empty( $labels ) ? __( 'The club is closed all day.', 'heating-schema-management' ) : sprintf( /* translators: %s is a list of opening times. */ __( 'Open: %s', 'heating-schema-management' ), implode( ', ', $labels ) ) ) . '</p>';
+	}
+
+	private static function format_minutes( $minutes ) {
+		$minutes = ( $minutes % 1440 + 1440 ) % 1440;
+		return sprintf( '%02d:%02d', intdiv( $minutes, 60 ), $minutes % 60 );
+	}
+
+	// Opening times are minutes relative to midnight at the start of the previewed day.
+	// The surrounding days are included for overnight openings and early pre-heating.
+	private static function get_default_slot_openings( $slots, $zone_key, $weekday ) {
+		$openings = array();
+		foreach ( array( -1, 0, 1 ) as $offset ) {
+			foreach ( $slots as $slot ) {
+				if ( $slot['zone'] !== $zone_key || (int) $slot['day'] !== ( $weekday + $offset + 7 ) % 7 ) {
+					continue;
+				}
+				$from = (int) substr( $slot['start'], 0, 2 ) * 60 + (int) substr( $slot['start'], 3, 2 );
+				$to   = (int) substr( $slot['end'], 0, 2 ) * 60 + (int) substr( $slot['end'], 3, 2 );
+				if ( $to <= $from ) {
+					$to += 1440;
+				}
+				$openings[] = array(
+					'from'   => $offset * 1440 + $from,
+					'to'     => $offset * 1440 + $to,
+					'source' => 'slot',
+				);
+			}
+		}
+		return $openings;
+	}
+
+	private static function get_booking_openings( $date ) {
+		if ( ! self::is_booking_integration_enabled() ) {
+			return array();
+		}
+
+		global $wpdb;
+		$utc            = new DateTimeZone( 'UTC' );
+		$slots_table    = $wpdb->prefix . 'sbs_slots';
+		$bookings_table = $wpdb->prefix . 'sbs_bookings';
+		$rows           = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT DISTINCT s.starts_at, s.ends_at
+				FROM {$slots_table} s
+				INNER JOIN {$bookings_table} b ON b.slot_id = s.id
+				WHERE s.starts_at >= %s AND s.starts_at < %s
+				ORDER BY s.starts_at ASC",
+				$date->modify( '-1 day' )->setTimezone( $utc )->format( 'Y-m-d H:i:s' ),
+				$date->modify( '+2 days' )->setTimezone( $utc )->format( 'Y-m-d H:i:s' )
+			)
+		);
+		if ( ! empty( $wpdb->last_error ) || ! is_array( $rows ) ) {
+			return new WP_Error( 'heating_bookings_unreadable', __( 'Could not read the bookings.', 'heating-schema-management' ) );
+		}
+
+		// Wall-clock minutes, so a daylight saving change does not shift the times.
+		$to_minutes = static function ( $time ) use ( $date, $utc ) {
+			$local = $time->setTimezone( $date->getTimezone() );
+			$days  = (int) ( new DateTimeImmutable( $date->format( 'Y-m-d' ), $utc ) )->diff( new DateTimeImmutable( $local->format( 'Y-m-d' ), $utc ) )->format( '%r%a' );
+			return $days * 1440 + (int) $local->format( 'G' ) * 60 + (int) $local->format( 'i' );
+		};
+
+		$openings = array();
+		foreach ( $rows as $row ) {
+			$start      = new DateTimeImmutable( $row->starts_at, $utc );
+			$end        = empty( $row->ends_at ) ? $start->modify( '+1 hour' ) : new DateTimeImmutable( $row->ends_at, $utc );
+			$openings[] = array(
+				'from'   => $to_minutes( $start ),
+				'to'     => $to_minutes( $end ),
+				'source' => 'booking',
+			);
+		}
+		return $openings;
+	}
+
+	private static function merge_intervals( $intervals ) {
+		sort( $intervals );
+		$merged = array();
+		foreach ( $intervals as $interval ) {
+			$last = count( $merged ) - 1;
+			if ( $last >= 0 && $interval[0] <= $merged[ $last ][1] ) {
+				$merged[ $last ][1] = max( $merged[ $last ][1], $interval[1] );
+			} else {
+				$merged[] = $interval;
+			}
+		}
+		return $merged;
+	}
+
+	private static function build_heating_points( $openings, $before_start, $before_end, $open_temperature, $closed_temperature ) {
+		$intervals = array();
+		foreach ( $openings as $opening ) {
+			$intervals[] = array( $opening['from'], $opening['to'] );
+		}
+
+		// Merge before applying the offsets so the heating stays on between back-to-back openings.
+		$heating = array();
+		foreach ( self::merge_intervals( $intervals ) as $interval ) {
+			$on  = $interval[0] - $before_start;
+			$off = $interval[1] - $before_end;
+			if ( $on < $off ) {
+				$heating[] = array( $on, $off );
+			}
+		}
+
+		$points = array( 0 => $closed_temperature );
+		foreach ( self::merge_intervals( $heating ) as $interval ) {
+			list( $on, $off ) = $interval;
+			if ( $off <= 0 || $on >= 1440 ) {
+				continue;
+			}
+			$points[ max( 0, $on ) ] = $open_temperature;
+			if ( $off < 1440 ) {
+				$points[ $off ] = $closed_temperature;
+			}
+		}
+
+		$result = array();
+		foreach ( $points as $minutes => $temperature ) {
+			$result[] = array(
+				'time'        => self::format_minutes( $minutes ),
+				'temperature' => $temperature,
+			);
+		}
+		return $result;
 	}
 
 	public static function render_schema_page() {
