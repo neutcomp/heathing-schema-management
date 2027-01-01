@@ -15,9 +15,9 @@ Users with the WordPress **Editor** role (**Redacteur**) can update heating sche
 
 When another user has the schema page open, a notice appears recommending that you coordinate before saving. Presence updates run every 30 seconds and expire after 75 seconds without a response; this is a heads-up, not an edit lock.
 
-## Team Reminder for Clubs integration
+## Simple Booking System integration
 
-When [Team Reminder for Clubs](https://wordpress.org/plugins/team-reminder-for-clubs/) is active, enable its integration under **Settings → Heating schema management**. On the schema page, a heating period is highlighted red when a reminder today or in the future falls during that period and its target is 14°C or lower. Hover over the highlighted period for an explanation. Reminders without a time and past reminders are ignored.
+When [Simple Booking System](../simple-booking-system/) is active, enable its integration under **Settings → Heating schema management**. On the schema page, a heating period is highlighted red when a booked appointment today or in the future falls during that period and the heating target is 14°C or lower. Hover over the highlighted period for an explanation. Open slots and past bookings are ignored.
 
 The connection uses the unofficial authentication flow implemented by [`pyit500`](https://github.com/RichyA/pyit500): HTTPS to the Arrayent heating system service and an MD5 password digest in the JSON login request. The digest is compatibility behavior required by that protocol, not a recommended password-storage mechanism. TLS certificate verification remains enabled.
 

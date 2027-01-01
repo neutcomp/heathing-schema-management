@@ -18,7 +18,7 @@ Users with the WordPress Editor role (Redacteur) can update heating schedules. C
 
 The schema screen automatically retrieves programme values when no data is cached, and shows a loading indicator while retrieving them. Cached schema data is shown immediately. Select Refresh schema to fetch the latest data manually. Use Rename this zone below a zone heading to set a custom title, which is saved for that Salus account and device. Each heating zone opens directly in edit mode with its Monday-to-Sunday schedule ready to change. Submit the weekly programme one heating zone at a time. Temperatures are shown in the device's configured unit.
 
-When Team Reminder for Clubs is active, enable its integration under Settings > Heating schema management. Heating periods are highlighted red when a reminder dated today or later falls during that period and the target temperature is 14 degrees or lower. Hover over a highlighted period for an explanation. Reminders without a time and past reminders are ignored.
+When Simple Booking System is active, enable its integration under Settings > Heating schema management. Heating periods are highlighted red when a booked appointment today or later falls during that period and the target temperature is 14 degrees or lower. Hover over a highlighted period for an explanation. Open slots and past bookings are ignored.
 
 When another user has the schema page open, a notice recommends coordinating before saving. Presence updates run every 30 seconds and expire after 75 seconds without a response; this is a heads-up, not an edit lock.
 

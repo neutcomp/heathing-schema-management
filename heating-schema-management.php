@@ -90,7 +90,7 @@ final class Heating_Schema_Management {
 		wp_enqueue_style( 'heating-schema-schema' );
 		wp_add_inline_style(
 			'heating-schema-schema',
-			'.heating-schema-intro{max-width:760px;color:#50575e}.heating-schema-presence{max-width:760px}.heating-schema-loading{display:flex;align-items:center;gap:6px;margin-top:16px}.heating-schema-progress-overlay{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.82)}.heating-schema-progress-message{display:flex;align-items:center;gap:8px;padding:16px 20px;background:#fff;border:1px solid #c3c4c7;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.15);font-size:14px}.heating-schema-device{margin:28px 0 36px}.heating-schema-zone{margin:20px 0 28px}.heating-schema-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;max-width:1100px}.heating-schema-day{background:#fff;border:1px solid #dcdcde;border-radius:6px;padding:14px 16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}.heating-schema-day h4{margin:0 0 12px;font-size:14px}.heating-schema-raw{margin-top:12px;color:#646970}.heating-schema-raw code{white-space:normal;overflow-wrap:anywhere}.heating-schema-warning{color:#b32d2e}.heating-schema-editor{margin-top:16px;padding:12px 16px;border:1px solid #c3c4c7;background:#fff;max-width:1100px}.heating-schema-editor summary{cursor:pointer;font-weight:600}.heating-schema-editor .heating-schema-days{margin-top:12px}.heating-schema-edit-row{display:flex;align-items:center;gap:8px;margin:6px 0}.heating-schema-reminder-warning{background:#fcf0f1;border-left:4px solid #d63638;padding:4px 8px;color:#8a2424}.heating-schema-edit-row label{display:flex;align-items:center;gap:4px}.heating-schema-edit-row input[type=time]{width:115px}.heating-schema-edit-row input[type=number]{width:90px}@media(max-width:600px){.heating-schema-days{grid-template-columns:1fr}.heating-schema-edit-row{flex-wrap:wrap}}'
+			'.heating-schema-intro{max-width:760px;color:#50575e}.heating-schema-presence{max-width:760px}.heating-schema-loading{display:flex;align-items:center;gap:6px;margin-top:16px}.heating-schema-progress-overlay{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.82)}.heating-schema-progress-message{display:flex;align-items:center;gap:8px;padding:16px 20px;background:#fff;border:1px solid #c3c4c7;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.15);font-size:14px}.heating-schema-device{margin:28px 0 36px}.heating-schema-zone{margin:20px 0 28px}.heating-schema-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;max-width:1100px}.heating-schema-day{background:#fff;border:1px solid #dcdcde;border-radius:6px;padding:14px 16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}.heating-schema-day h4{margin:0 0 12px;font-size:14px}.heating-schema-raw{margin-top:12px;color:#646970}.heating-schema-raw code{white-space:normal;overflow-wrap:anywhere}.heating-schema-warning{color:#b32d2e}.heating-schema-editor{margin-top:16px;padding:12px 16px;border:1px solid #c3c4c7;background:#fff;max-width:1100px}.heating-schema-editor summary{cursor:pointer;font-weight:600}.heating-schema-editor .heating-schema-days{margin-top:12px}.heating-schema-edit-row{display:flex;align-items:center;gap:8px;margin:6px 0}.heating-schema-booking-warning{background:#fcf0f1;border-left:4px solid #d63638;padding:4px 8px;color:#8a2424}.heating-schema-edit-row label{display:flex;align-items:center;gap:4px}.heating-schema-edit-row input[type=time]{width:115px}.heating-schema-edit-row input[type=number]{width:90px}@media(max-width:600px){.heating-schema-days{grid-template-columns:1fr}.heating-schema-edit-row{flex-wrap:wrap}}'
 		);
 
 		wp_register_script( 'heating-schema-schema', false, array(), '0.1.0', true );
@@ -256,11 +256,11 @@ final class Heating_Schema_Management {
 			'heating_schema_account'
 		);
 
-		if ( self::is_reminder_plugin_active() ) {
+		if ( self::is_booking_plugin_active() ) {
 			add_settings_field(
-				'heating_schema_reminder_integration',
-				__( 'Reminder integration', 'heating-schema-management' ),
-				array( __CLASS__, 'render_reminder_integration_field' ),
+				'heating_schema_booking_integration',
+				__( 'Booking integration', 'heating-schema-management' ),
+				array( __CLASS__, 'render_booking_integration_field' ),
 				self::SETTINGS_PAGE_SLUG,
 				'heating_schema_account'
 			);
@@ -283,15 +283,18 @@ final class Heating_Schema_Management {
 			$password = (string) $old['password'];
 		}
 
-		$reminder_integration = isset( $old['reminder_integration'] ) && '1' === (string) $old['reminder_integration'];
-		if ( array_key_exists( 'reminder_integration', $input ) ) {
-			$reminder_integration = '1' === (string) $input['reminder_integration'];
+		$booking_integration = isset( $old['booking_integration'] ) && '1' === (string) $old['booking_integration'];
+		if ( ! array_key_exists( 'booking_integration', $input ) && isset( $old['reminder_integration'] ) ) {
+			$booking_integration = '1' === (string) $old['reminder_integration'];
+		}
+		if ( array_key_exists( 'booking_integration', $input ) ) {
+			$booking_integration = '1' === (string) $input['booking_integration'];
 		}
 
 		return array(
 			'username'             => isset( $input['username'] ) ? sanitize_text_field( $input['username'] ) : '',
 			'password'             => $password,
-			'reminder_integration' => $reminder_integration ? '1' : '0',
+			'booking_integration'  => $booking_integration ? '1' : '0',
 		);
 	}
 
@@ -328,18 +331,21 @@ final class Heating_Schema_Management {
 <?php
 	}
 
-	public static function render_reminder_integration_field() {
+	public static function render_booking_integration_field() {
 		$options = get_option( self::OPTION_NAME, array() );
-		$enabled = is_array( $options ) && ! empty( $options['reminder_integration'] );
+		$enabled = is_array( $options ) && (
+			! empty( $options['booking_integration'] )
+			|| ( ! isset( $options['booking_integration'] ) && ! empty( $options['reminder_integration'] ) )
+		);
 		?>
-<input type="hidden" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[reminder_integration]" value="0">
+<input type="hidden" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[booking_integration]" value="0">
 <label>
-    <input type="checkbox" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[reminder_integration]" value="1"
+    <input type="checkbox" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[booking_integration]" value="1"
         <?php checked( $enabled ); ?>>
-    <?php esc_html_e( 'Enable integration with Team Reminder for Clubs', 'heating-schema-management' ); ?>
+    <?php esc_html_e( 'Enable integration with Simple Booking System', 'heating-schema-management' ); ?>
 </label>
 <p class="description">
-    <?php esc_html_e( 'Highlight schedule periods in red when a timed reminder falls within them and the heating target is 14°C or lower. Past reminders and reminders without a time are ignored.', 'heating-schema-management' ); ?>
+    <?php esc_html_e( 'Highlight schedule periods in red when a booked appointment falls within them and the heating target is 14°C or lower. Past bookings are ignored.', 'heating-schema-management' ); ?>
 </p>
 <?php
 	}
@@ -373,64 +379,60 @@ final class Heating_Schema_Management {
 <?php
 	}
 
-	private static function is_reminder_plugin_active() {
-		return class_exists( 'NEUTCOMP_TER_Reminder_Post_Type' )
-			&& post_type_exists( NEUTCOMP_TER_Reminder_Post_Type::POST_TYPE );
+	private static function is_booking_plugin_active() {
+		return class_exists( 'Simple_Booking_System' );
 	}
 
-	private static function get_enabled_reminders() {
-		if ( ! self::is_reminder_plugin_active() ) {
+	private static function get_enabled_bookings() {
+		if ( ! self::is_booking_plugin_active() ) {
 			return array();
 		}
 
 		$options = get_option( self::OPTION_NAME, array() );
-		if ( ! is_array( $options ) || empty( $options['reminder_integration'] ) ) {
+		if ( ! is_array( $options ) ) {
+			return array();
+		}
+		$enabled = ! empty( $options['booking_integration'] )
+			|| ( ! isset( $options['booking_integration'] ) && ! empty( $options['reminder_integration'] ) );
+		if ( ! $enabled ) {
 			return array();
 		}
 
-		$today     = new DateTimeImmutable( 'today', wp_timezone() );
-		$reminders = array();
-		$reminder_ids = get_posts(
-			array(
-				'post_type'      => NEUTCOMP_TER_Reminder_Post_Type::POST_TYPE,
-				'post_status'    => 'any',
-				'posts_per_page' => -1,
-				'orderby'        => 'meta_value',
-				'order'          => 'ASC',
-				'meta_key'       => NEUTCOMP_TER_Reminder_Post_Type::DATE_META,
-				'fields'         => 'ids',
+		global $wpdb;
+		$today     = current_datetime()->setTime( 0, 0, 0 )->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
+		$slots_table = $wpdb->prefix . 'sbs_slots';
+		$bookings_table = $wpdb->prefix . 'sbs_bookings';
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT DISTINCT s.starts_at
+				FROM {$slots_table} s
+				INNER JOIN {$bookings_table} b ON b.slot_id = s.id
+				WHERE s.starts_at >= %s
+				ORDER BY s.starts_at ASC",
+				$today
 			)
 		);
-		foreach ( $reminder_ids as $reminder_id ) {
-			$date_string = trim(
-				(string) get_post_meta( $reminder_id, NEUTCOMP_TER_Reminder_Post_Type::DATE_META, true )
-			);
-			$time_string = trim(
-				(string) get_post_meta( $reminder_id, NEUTCOMP_TER_Reminder_Post_Type::TIME_META, true )
-			);
-			if ( '' === $date_string || '' === $time_string ) {
-				continue;
-			}
-
-			$date = DateTimeImmutable::createFromFormat( '!Y-m-d', $date_string, wp_timezone() );
-			$time = DateTimeImmutable::createFromFormat( '!H:i', $time_string, wp_timezone() );
-			if ( ! $date || $date->format( 'Y-m-d' ) !== $date_string || $date < $today ) {
-				continue;
-			}
-			if ( ! $time || $time->format( 'H:i' ) !== $time_string ) {
-				continue;
-			}
-
-			$reminders[] = array(
-				'weekday' => (int) $date->format( 'N' ) - 1,
-				'time'    => $time->format( 'H:i' ),
-			);
+		if ( ! is_array( $rows ) ) {
+			return array();
 		}
 
-		return $reminders;
+		$bookings = array();
+		foreach ( $rows as $row ) {
+			$timestamp = strtotime( (string) $row->starts_at . ' UTC' );
+			if ( false === $timestamp ) {
+				continue;
+			}
+			$date = wp_date( 'Y-m-d', $timestamp );
+			$time = wp_date( 'H:i', $timestamp );
+			$bookings[] = array(
+				'weekday' => (int) wp_date( 'N', $timestamp ) - 1,
+				'time'    => $time,
+			);
+		}
+		return $bookings;
 	}
 
-	private static function get_reminder_highlights( $zone, $reminders ) {
+	private static function get_booking_highlights( $zone, $bookings ) {
 		$slots_by_day = array();
 		foreach ( $zone['days'] as $day ) {
 			$day_index = (int) substr( $day['attribute'], -2 );
@@ -442,9 +444,9 @@ final class Heating_Schema_Management {
 		}
 
 		$highlights = array();
-		foreach ( $reminders as $reminder ) {
-			$weekday       = $reminder['weekday'];
-			$reminder_time = $reminder['time'];
+		foreach ( $bookings as $booking ) {
+			$weekday       = $booking['weekday'];
+			$booking_time  = $booking['time'];
 			for ( $offset = 0; $offset < 7; $offset++ ) {
 				$day_index = ( $weekday - $offset + 7 ) % 7;
 				if ( empty( $slots_by_day[ $day_index ] ) ) {
@@ -454,7 +456,7 @@ final class Heating_Schema_Management {
 				$slot_index = null;
 				if ( 0 === $offset ) {
 					foreach ( $slots_by_day[ $day_index ] as $index => $slot ) {
-						if ( $slot['time'] <= $reminder_time ) {
+						if ( $slot['time'] <= $booking_time ) {
 							$slot_index = $index;
 						}
 					}
@@ -480,8 +482,8 @@ final class Heating_Schema_Management {
 			return;
 		}
 
-		$schema    = get_transient( self::schema_cache_key() );
-		$reminders = self::get_enabled_reminders();
+		$schema   = get_transient( self::schema_cache_key() );
+		$bookings = self::get_enabled_bookings();
 		?>
 <div class="wrap">
     <h1><?php esc_html_e( 'Heating schema', 'heating-schema-management' ); ?></h1>
@@ -501,7 +503,7 @@ final class Heating_Schema_Management {
     <?php
 			if ( is_array( $schema ) && ! empty( $schema['devices'] ) ) {
 				foreach ( $schema['devices'] as $device ) {
-					self::render_device_schema( $device, $reminders );
+					self::render_device_schema( $device, $bookings );
 				}
 			} elseif ( is_array( $schema ) && isset( $schema['devices'] ) ) {
 				echo '<p>' . esc_html__( 'No devices were returned for this account.', 'heating-schema-management' ) . '</p>';
@@ -525,7 +527,7 @@ final class Heating_Schema_Management {
 <?php
 	}
 
-	private static function render_device_schema( $device, $reminders ) {
+	private static function render_device_schema( $device, $bookings ) {
 		?>
 <section class="heating-schema-device">
     <h2><?php echo esc_html( $device['name'] ); ?></h2>
@@ -551,7 +553,7 @@ final class Heating_Schema_Management {
                 <?php submit_button( __( 'Save zone title', 'heating-schema-management' ), 'secondary', 'submit', false ); ?>
             </form>
         </details>
-        <?php self::render_zone_editor( $device, $zone, $reminders ); ?>
+        <?php self::render_zone_editor( $device, $zone, $bookings ); ?>
     </section>
     <?php
 		}
@@ -560,8 +562,8 @@ final class Heating_Schema_Management {
 <?php
 	}
 
-	private static function render_zone_editor( $device, $zone, $reminders ) {
-		$reminder_highlights = self::get_reminder_highlights( $zone, $reminders );
+	private static function render_zone_editor( $device, $zone, $bookings ) {
+		$booking_highlights = self::get_booking_highlights( $zone, $bookings );
 		$has_invalid_program = false;
 		foreach ( $zone['days'] as $day ) {
 			if ( ! self::is_editable_heating_program( $day['value'] ) ) {
@@ -592,10 +594,10 @@ final class Heating_Schema_Management {
                 <h4><?php echo esc_html( $day['name'] ); ?></h4>
                 <?php for ( $slot_index = 0; $slot_index < 6; $slot_index++ ) : ?>
                 <?php $slot = isset( $slots[ $slot_index ] ) ? $slots[ $slot_index ] : array( 'time' => '', 'temperature' => '' ); ?>
-                <?php $has_reminder = isset( $reminder_highlights[ $day_index ][ $slot_index ] ); ?>
-                <div class="heating-schema-edit-row<?php echo $has_reminder ? ' heating-schema-reminder-warning' : ''; ?>"
-                    <?php if ( $has_reminder ) : ?>
-                    title="<?php esc_attr_e( 'A reminder is set, but the heating is not set higher than 14°C.', 'heating-schema-management' ); ?>"
+                <?php $has_booking = isset( $booking_highlights[ $day_index ][ $slot_index ] ); ?>
+                <div class="heating-schema-edit-row<?php echo $has_booking ? ' heating-schema-booking-warning' : ''; ?>"
+                    <?php if ( $has_booking ) : ?>
+                    title="<?php esc_attr_e( 'A booking is set, but the heating is not set higher than 14°C.', 'heating-schema-management' ); ?>"
                     <?php endif; ?>>
                     <span><?php echo esc_html( sprintf( /* translators: %d is the schedule point number. */ __( 'Point %d', 'heating-schema-management' ), $slot_index + 1 ) ); ?></span>
                     <label>
